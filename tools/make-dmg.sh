@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Package dist/QVU.app into dist/Quantum-Video-Upscale-<version>.dmg (drag-to-install layout).
+# Package dist/QVU.app into dist/Quantum-Video-Upscaler-<version>.dmg (drag-to-install layout).
 #
 # Three stages, because Finder's window settings (icon positions, window frame) live in a .DS_Store that only Finder writes,
 # only on a mounted writable volume: create UDRW -> mount under /Volumes -> let Finder arrange it -> detach -> convert to UDZO.
@@ -15,8 +15,8 @@ ICON="$ROOT/assets/icons/icon.icns"
 [ -d "$APP" ] || { echo "$APP is missing. Run 'make app' first."; exit 1; }
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 
-DMG="$DIST/Quantum-Video-Upscale-$VERSION.dmg"
-VOLUME="Quantum Video Upscale $VERSION"
+DMG="$DIST/Quantum-Video-Upscaler-$VERSION.dmg"
+VOLUME="Quantum Video Upscaler $VERSION"
 STAGE="$(mktemp -d)"
 RWDIR="$(mktemp -d)"
 RW="$RWDIR/rw.dmg"

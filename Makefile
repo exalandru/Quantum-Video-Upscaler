@@ -1,4 +1,4 @@
-# Quantum Video Upscale (QVU) -- root entry point. The app's own build steps are in src/app/Makefile.
+# Quantum Video Upscaler (QVU) -- root entry point. The app's own build steps are in src/app/Makefile.
 ROOT      := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 DIST      := $(ROOT)/dist
 ENGINEDIR := $(ROOT)/src/engine
@@ -12,7 +12,7 @@ help:
 		'make app            Build dist/QVU.app (engine + app, ad-hoc signed)' \
 		'make test           Run the engine and app test suites (several minutes)' \
 		'make install        Copy dist/QVU.app to /Applications (refuses while QVU is running)' \
-		'make dmg            Package dist/QVU.app into dist/Quantum-Video-Upscale-<version>.dmg' \
+		'make dmg            Package dist/QVU.app into dist/Quantum-Video-Upscaler-<version>.dmg' \
 		'make run            Build and open the app' \
 		'make clean          Remove dist/, build/ and the SwiftPM build directories'
 

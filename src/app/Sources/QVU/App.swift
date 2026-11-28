@@ -20,7 +20,7 @@ struct QVUApp: App {
     @State private var model = AppModel.shared
 
     var body: some Scene {
-        Window("Quantum Video Upscale", id: "main") {
+        Window("Quantum Video Upscaler", id: "main") {
             MainView(app: model)
                 .frame(minWidth: 1180, minHeight: 760)
         }

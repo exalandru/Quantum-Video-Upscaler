@@ -1,8 +1,8 @@
-# Quantum Video Upscale
+# Quantum Video Upscaler
 
 ![QVU comparing a 480p source with its 4K upscale](assets/screenshots/compare.png)
 
-Quantum Video Upscale (QVU) is a native macOS app that turns low-resolution footage into clean, detailed 4K, 6K or 8K
+Quantum Video Upscaler (QVU) is a native macOS app that turns low-resolution footage into clean, detailed 4K, 6K or 8K
 video, entirely on your Mac. No account, no cloud, no per-minute cost: your footage never leaves the machine.
 
 It chains two restorers you can tune shot by shot:
@@ -35,7 +35,7 @@ It chains two restorers you can tune shot by shot:
 
 ## Install
 
-1. Download `Quantum-Video-Upscale-1.0.0.dmg`, open it and drag **QVU** onto **Applications**.
+1. Download `Quantum-Video-Upscaler-1.0.0.dmg`, open it and drag **QVU** onto **Applications**.
 2. QVU is not notarized yet. The first time, right-click the app and choose **Open**, or clear the quarantine flag once
    with `xattr -dr com.apple.quarantine /Applications/QVU.app`.
 3. Launch QVU and open a video: drag it onto the window or use **File > Open…** (⌘O).
@@ -90,7 +90,7 @@ You need Xcode with its Metal Toolchain component (`xcodebuild -downloadComponen
 ```sh
 make app       # dist/QVU.app
 make install   # copy it to /Applications
-make dmg       # dist/Quantum-Video-Upscale-<version>.dmg
+make dmg       # dist/Quantum-Video-Upscaler-<version>.dmg
 make test      # engine and app test suites
 make help      # every target
 ```

@@ -17,7 +17,7 @@ struct WindowConfigurator: NSViewRepresentable {
             w.isMovableByWindowBackground = true
             w.backgroundColor = NSColor(Theme.bg)
             w.appearance = NSAppearance(named: .darkAqua)
-            w.title = "Quantum Video Upscale"
+            w.title = "Quantum Video Upscaler"
             Self.centreLights(w)
             NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: w, queue: .main) { _ in MainActor.assumeIsolated { Self.centreLights(w) } }   // queue: .main
             NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: w, queue: .main) { _ in MainActor.assumeIsolated { Self.centreLights(w) } }
@@ -149,7 +149,7 @@ struct ToolbarView: View {
     var body: some View {
         HStack(spacing: Theme.s3) {
             Color.clear.frame(width: 62)   // native traffic lights sit here
-            Text("Quantum Video Upscale").font(Theme.fontSM(.semibold)).foregroundStyle(Theme.muted)
+            Text("Quantum Video Upscaler").font(Theme.fontSM(.semibold)).foregroundStyle(Theme.muted)
             Spacer(minLength: 0)
             HStack(spacing: Theme.s2) {
                 Tag(text: "\(q.waitingJobs.count) waiting")
