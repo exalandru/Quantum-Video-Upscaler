@@ -14,6 +14,12 @@ enum Goldens {
 
     static func npy(_ folder: String, _ file: String) throws -> NPYArray { try NPYArray.load(try url(folder, file)) }
 
+    /// The reference's recorded stream summary of a golden case: the case's one dictionary with a `streams` array (found structurally,
+    /// because the golden's key still carries the name of the retired tool the goldens were captured with).
+    static func streamSummary(_ caseEntry: [String: Any]) -> [String: Any]? {
+        caseEntry.values.compactMap { $0 as? [String: Any] }.first { $0["streams"] is [[String: Any]] }
+    }
+
     static func meta(_ folder: String) throws -> [String: Any] {
         let d = try Data(contentsOf: try url(folder, "meta.json"))
         return try JSONSerialization.jsonObject(with: d) as! [String: Any]

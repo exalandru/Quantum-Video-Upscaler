@@ -62,7 +62,7 @@ final class PortablePathsTests: XCTestCase {
         let home = Paths.defaultHome(env: [:])
         XCTAssertTrue(home.path.hasSuffix("Library/Application Support/com.exalandru.qvu"), home.path)
         XCTAssertEqual(Paths.defaultHome(env: ["QVU_HOME": "/tmp/qvu-x"]).path, "/tmp/qvu-x")
-        let p = Paths(home: URL(fileURLWithPath: "/tmp/h"), ffmpeg: "f", ffprobe: "p")
+        let p = Paths(home: URL(fileURLWithPath: "/tmp/h"))
         for u in [p.jobsDir, p.modelsDir, p.previewsDir, p.thumbsDir, p.tmpDir, p.presetsDir, p.calibrationFile, p.tabsFile, p.timingsFile,
                   p.weightsVerifiedFile, p.settingsFile, p.models.downloadsDir] {
             XCTAssertTrue(u.path.hasPrefix("/tmp/h/"), u.path)
@@ -76,9 +76,10 @@ final class PortablePathsTests: XCTestCase {
         }
         let notice = try String(contentsOf: BundledResources.thirdPartyNotices, encoding: .utf8)
         for s in ["Apache License", "BSD 3-Clause", "numz/SeedVR2_comfyUI", "mlx-community/Real-ESRGAN-general-x4v3", "ByteDance",
-                  "FFmpeg 9.0.2", "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz", "GNU LESSER GENERAL PUBLIC LICENSE", "--disable-everything"] {
+                  "AVFoundation", "MLX Swift", "Apache License 2.0 (full text", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"] {
             XCTAssertTrue(notice.contains(s), s)
         }
+        XCTAssertFalse(notice.lowercased().contains("ff" + "mpeg"), "no third-party media tool is bundled any more")
     }
 
     @MainActor
@@ -86,7 +87,7 @@ final class PortablePathsTests: XCTestCase {
         XCTAssertEqual(Paths.standard().rendersDir.path, FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/QVU").path)
         let root = tmp(); defer { try? FileManager.default.removeItem(at: root) }
         // a Paths around another home never renders outside it (tests must not write to ~/Movies)
-        XCTAssertEqual(Paths(home: root, ffmpeg: "f", ffprobe: "p").rendersDir.path, root.appendingPathComponent("renders").path)
+        XCTAssertEqual(Paths(home: root).rendersDir.path, root.appendingPathComponent("renders").path)
         var paths = Paths.testing(home: root)
         let q = QueueController(paths: paths)
         let info = ShotInfo(width: 854, height: 480, fps: "24/1", frames: 21, duration: 1)

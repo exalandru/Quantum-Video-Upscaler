@@ -79,7 +79,6 @@ To remove QVU completely, delete the app and that Application Support folder.
 |---|---|---|
 | [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), weights from [numz/SeedVR2_comfyUI](https://huggingface.co/numz/SeedVR2_comfyUI) | ByteDance Seed | Apache-2.0 |
 | [Real-ESRGAN general x4v3](https://github.com/xinntao/Real-ESRGAN), weights from [mlx-community](https://huggingface.co/mlx-community/Real-ESRGAN-general-x4v3) | Xintao Wang | BSD-3-Clause |
-| [FFmpeg](https://ffmpeg.org) 9.0.2, bundled | FFmpeg developers | LGPL-2.1-or-later |
 
 The full notices ship in the app (`QVU.app/Contents/Resources/THIRD-PARTY-NOTICES.md`). QVU itself is Apache-2.0 (see
 [LICENSE](LICENSE)).
@@ -96,6 +95,7 @@ make test      # engine and app test suites
 make help      # every target
 ```
 
-`make app` also builds FFmpeg from its pinned source (LGPL, static, about 30 s the first time). The app lives in
-`src/app` and the MLX engine that runs every stage in `src/engine`. The app also ships a command line,
+All media I/O uses the AVFoundation, VideoToolbox, CoreVideo and ImageIO frameworks of macOS, so there is no third-party
+media tool to build or bundle. Sources macOS cannot open (MKV, AVI, MXF, TS, DNxHD, ...) are refused with a message that
+names the file: convert them to ProRes, H.264 or HEVC first. The app lives in `src/app` and the MLX engine that runs every stage in `src/engine`. The app also ships a command line,
 `QVU.app/Contents/MacOS/qvu-cli`, with the same queue and model installer (`qvu-cli help`).

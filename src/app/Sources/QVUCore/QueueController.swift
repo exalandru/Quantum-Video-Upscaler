@@ -112,7 +112,7 @@ public final class QueueController {
     public var visibleJobs: [Job] { jobs.filter { !$0.isPreview } }
 
     public func addShot(url: URL, preset: Preset? = nil, output: OutputSettings = .init()) throws -> Job {
-        let info = try MediaProbe.probe(url, paths: paths)
+        let info = try MediaProbe.probe(url)
         let chosen = preset ?? Presets.defaultPreset(for: info)
         var job = Job(shotPath: url.path, info: info, pipeline: Presets.adapt(Presets.instantiate(chosen), to: Size(info.width, info.height)), output: output, order: (visibleJobs.map(\.order).max() ?? 0) + 1)
         job.presetName = chosen.name
@@ -139,7 +139,7 @@ public final class QueueController {
     }
 
     private func makeThumbnail(job: Job) throws {
-        try MediaProbe.thumbnail(of: URL(fileURLWithPath: job.shotPath), info: job.info, to: store.dir(job.id).appendingPathComponent("thumb.jpg"), paths: paths)
+        try MediaProbe.thumbnail(of: URL(fileURLWithPath: job.shotPath), info: job.info, to: store.dir(job.id).appendingPathComponent("thumb.jpg"))
     }
 
     public func thumbnailURL(_ id: String) -> URL { store.dir(id).appendingPathComponent("thumb.jpg") }
@@ -514,7 +514,7 @@ public final class QueueController {
             guard FileManager.default.fileExists(atPath: outPath) else { throw StepFailure(message: "Preview image was not written") }
         } else {
             // Independent check of the engine's claim: the frame count of the file on disk.
-            let actual = try MediaProbe.countFrames(outURL, paths: paths)
+            let actual = try MediaProbe.countFrames(outURL)
             try FrameCountAssertion.check(expected: job.frameCount, actual: actual, file: outURL.lastPathComponent)
         }
         let rec = StepRecord(stepID: step.id, file: outPath, frames: frames, width: wpx, height: hpx, seconds: totalSecs, peakGB: max(peak, peakSeenGB), estimates: est, seed: seedUsed, runtime: effective?.label)

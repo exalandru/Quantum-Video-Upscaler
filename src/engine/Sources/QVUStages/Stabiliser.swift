@@ -418,11 +418,14 @@ public final class StabiliseStage {
     public var frameTimes: [Double] = []
     public private(set) var peakGB = 0.0
 
+    /// Where frames come from: AVFoundation in production; the parity tests inject the golden decoded frames.
+    public var source: FrameSource = MediaIO.source
+
     public init(events: EventSink, cancel: CancelToken? = nil) { self.events = events; self.cancel = cancel }
 
     public func run(_ job: StageSpec) throws {
         let t0 = Date()
-        let info = try FFmpegIO.probe(job.input)
+        let info = try source.probe(job.input)
         let total = info.frames, w = info.width, h = info.height
         guard w >= 16 && h >= 16 else { throw EngineError("stabilise: frames below 16 px are not supported") }
         let strength = job.double("strength", 1.0)
@@ -474,7 +477,7 @@ public final class StabiliseStage {
         }
         do {
             do {
-                try FFmpegIO.readFrames(job.input, info: info, start: 0, count: 0) { data in
+                try source.readFrames(job.input, info: info, start: 0, count: 0) { data in
                     try cancel?.check()
                     let gpu: MLXArray = data.withUnsafeBytes { raw in
                         MLXArray(UnsafeBufferPointer(start: raw.bindMemory(to: UInt16.self).baseAddress, count: w * h * 3), [h, w, 3])

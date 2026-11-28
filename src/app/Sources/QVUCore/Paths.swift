@@ -13,8 +13,6 @@ public struct Paths: Sendable {
     public static let bundleIdentifier = "com.exalandru.qvu"
 
     public var home: URL
-    public var ffmpeg: String
-    public var ffprobe: String
     public var presetsDir: URL
     /// `qvu-engine` (runs every step and converts models): `$QVU_MLX_ENGINE`, else bundled next to the app executable, else the
     /// SwiftPM release build of this checkout.
@@ -38,10 +36,9 @@ public struct Paths: Sendable {
     public var tmpDir: URL { home.appendingPathComponent("tmp") }
     public var timingsFile: URL { home.appendingPathComponent("timings.json") }
 
-    public init(home: URL, ffmpeg: String, ffprobe: String, presetsDir: URL? = nil, mlxEngine: URL? = nil, textPos: URL? = nil,
+    public init(home: URL, presetsDir: URL? = nil, mlxEngine: URL? = nil, textPos: URL? = nil,
                 rendersDir: URL? = nil) {
         self.home = home
-        self.ffmpeg = ffmpeg; self.ffprobe = ffprobe
         self.presetsDir = presetsDir ?? home.appendingPathComponent("presets")
         self.mlxEngine = mlxEngine ?? Paths.devEngine
         self.textPos = textPos ?? BundledResources.url("text_pos", "safetensors")
@@ -79,27 +76,7 @@ public struct Paths: Sendable {
 
     public static func standard() -> Paths {
         let env = ProcessInfo.processInfo.environment
-        return Paths(home: defaultHome(env: env), ffmpeg: locateFFmpegTool("ffmpeg", env: env), ffprobe: locateFFmpegTool("ffprobe", env: env),
-                     mlxEngine: locateEngine(env: env), rendersDir: moviesRendersDir)
-    }
-
-    /// The LGPL FFmpeg built by tools/ffmpeg/build.sh, never a system or Homebrew one: `$QVU_FFMPEG` / `$QVU_FFPROBE` (tests and
-    /// development), else bundled next to the app executable (QVU.app/Contents/MacOS), else the repo build of this checkout
-    /// (`<repo>/build/ffmpeg/bin`, for `swift run` / `swift test`). A missing binary is reported by `MediaProbe` / the engine.
-    static func locateFFmpegTool(_ name: String, env: [String: String]) -> String {
-        if let e = env[name == "ffmpeg" ? "QVU_FFMPEG" : "QVU_FFPROBE"], !e.isEmpty { return e }
-        if let dir = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() {
-            let exe = dir.appendingPathComponent(name).path
-            // inside QVU.app the bundled copy is the only candidate (a missing one is reported, never replaced)
-            if FileManager.default.isExecutableFile(atPath: exe) || dir.path.hasSuffix(".app/Contents/MacOS") { return exe }
-        }
-        return devFFmpegDir.appendingPathComponent(name).path
-    }
-
-    /// Development fallback: `<repo>/build/ffmpeg/bin` of the checkout this file was compiled from.
-    static var devFFmpegDir: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("build/ffmpeg/bin", isDirectory: true)
+        return Paths(home: defaultHome(env: env), mlxEngine: locateEngine(env: env), rendersDir: moviesRendersDir)
     }
 
     public func jobDir(_ id: String) -> URL { jobsDir.appendingPathComponent(id) }

@@ -145,9 +145,6 @@ final class OpsParityTests: XCTestCase {
         for e in meta["aspect_matches"] as! [[String: Any]] {
             XCTAssertEqual(MediaGeometry.aspectMatches(w: ints(e, "w"), h: ints(e, "h"), tw: ints(e, "tw"), th: ints(e, "th")), e["out"] as! Bool)
         }
-        for e in meta["audio_trim_args"] as! [[String: Any]] {
-            XCTAssertEqual(MediaGeometry.audioTrimArgs(start: ints(e, "start"), count: ints(e, "count"), fps: e["fps"] as! String), e["out"] as! [String])
-        }
     }
 
     func testResize() throws {

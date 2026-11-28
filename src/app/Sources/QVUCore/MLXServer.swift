@@ -7,7 +7,7 @@ import Foundation
 ///  - stopped when a queue job needs the GPU (`stop()`, wired through `QueueController.willUseGPU`),
 ///  - stopped after `idleSeconds` without a request (default 5 min),
 ///  - stopped on app quit (`stop()`); if the app dies without that, stdin closes and the engine exits by itself
-///    (it also polls its parent pid), and it runs in its own process group so a kill takes ffmpeg children with it.
+///    (it also polls its parent pid), and it runs in its own process group so a kill reaches everything it started.
 public final class MLXServer: @unchecked Sendable {
     public struct Config: Sendable {
         public var executable: URL

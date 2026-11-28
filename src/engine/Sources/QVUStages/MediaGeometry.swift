@@ -1,7 +1,8 @@
 import Foundation
 import MLX
+import SeedVR2MLX
 
-/// Geometry and frame plumbing of the former worker's media module (fit / cover / audio trim, uint16 <-> float conversion).
+/// Geometry and frame plumbing of the former worker's media module (fit / cover, uint16 <-> float conversion).
 public enum MediaGeometry {
     /// Scale-to-cover: (rw, rh, x0, y0) = resized size and the centred crop origin (media.cover_geometry).
     public static func coverGeometry(w: Int, h: Int, tw: Int, th: Int) -> (rw: Int, rh: Int, x0: Int, y0: Int) {
@@ -22,26 +23,7 @@ public enum MediaGeometry {
     }
 
     /// '24/1' | '24000/1001' | '25' -> (num, den) reduced.
-    public static func fpsFraction(_ fps: String) -> (num: Int, den: Int) {
-        func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? abs(a) : gcd(b, a % b) }
-        let parts = fps.split(separator: "/")
-        if parts.count == 2, let n = Int(parts[0]), let d = Int(parts[1]), d != 0 { let g = max(gcd(n, d), 1); return (n / g, d / g) }
-        // a decimal rate: limit_denominator(100000) is not needed by any caller (ffprobe always reports n/d); exact for integers
-        let v = Double(fps) ?? 24
-        if v == v.rounded() { return (Int(v), 1) }
-        let d = 100000, n = Int((v * Double(d)).rounded()), g = gcd(n, d)
-        return (n / g, d / g)
-    }
-
-    /// ['-ss', start/fps, '-t', count/fps] with 9 decimals (count 0: no -t), media.audio_trim_args.
-    public static func audioTrimArgs(start: Int, count: Int, fps: String) -> [String] {
-        let f = fpsFraction(fps)
-        // float(Fraction(k) / f) = (k * den) / num, correctly rounded
-        func secs(_ k: Int) -> String { String(format: "%.9f", Double(k * f.den) / Double(f.num)) }
-        var out = ["-ss", secs(start)]
-        if count != 0 { out += ["-t", secs(count)] }
-        return out
-    }
+    public static func fpsFraction(_ fps: String) -> (num: Int, den: Int) { MediaIO.fpsFraction(fps) }
 
     /// media.resize_fit: float32 [H, W, 3] -> exactly [th, tw, 3]. Matching aspect: cover + centred crop (LANCZOS4 up, AREA down);
     /// otherwise fit inside with black bars.

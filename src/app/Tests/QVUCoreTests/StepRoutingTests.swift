@@ -52,13 +52,14 @@ final class StepRoutingTests: XCTestCase {
         let log = root.appendingPathComponent("engine-calls.txt")
         let engine = root.appendingPathComponent("fake-engine.sh")
         // records the job's stage, writes a real 21-frame file (the queue counts the frames) and answers with a done event
-        let paths0 = Paths.standard()
+        let template = root.appendingPathComponent("template.mov")
+        try TestClips.write(template.path, width: 64, height: 36, frames: 21)
         let script = """
         #!/bin/sh
         stage=$(/usr/bin/plutil -extract stage raw -o - "$1")
         out=$(/usr/bin/plutil -extract output raw -o - "$1")
         echo "$stage" >> '\(log.path)'
-        '\(paths0.ffmpeg)' -v error -y -f lavfi -i testsrc=s=64x36:r=24 -frames:v 21 -c:v prores_ks "$out" || exit 4
+        cp '\(template.path)' "$out" || exit 4
         echo '{"event":"done","frames":21,"width":64,"height":36,"seconds":0.1,"peak_gb":0.0}'
         """
         try script.write(to: engine, atomically: true, encoding: .utf8)

@@ -39,18 +39,20 @@ let package = Package(
             ],
             swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]
         ),
+        // Test-only helpers (synthetic clips, an independent QuickTime atom reader); not a product.
+        .target(name: "MediaTestSupport", dependencies: ["SeedVR2MLX"]),
         .executableTarget(
             name: "QVUEngine",
             dependencies: ["SeedVR2MLX", "QVUStages", .product(name: "MLX", package: "mlx-swift")]
         ),
         .testTarget(
             name: "SeedVR2MLXTests",
-            dependencies: ["SeedVR2MLX", .product(name: "MLX", package: "mlx-swift")],
+            dependencies: ["SeedVR2MLX", "MediaTestSupport", .product(name: "MLX", package: "mlx-swift")],
             exclude: ["Fixtures"]           // key tables, read through #filePath
         ),
         .testTarget(
             name: "QVUStagesTests",
-            dependencies: ["QVUStages", "SeedVR2MLX", .product(name: "MLX", package: "mlx-swift")]
+            dependencies: ["QVUStages", "SeedVR2MLX", "MediaTestSupport", .product(name: "MLX", package: "mlx-swift")]
         ),
     ]
 )

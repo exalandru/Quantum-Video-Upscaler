@@ -21,7 +21,7 @@ func runCLI() async -> Int32 {
     let key = args.removeFirst(), input = args.removeFirst()
     func opt(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
     let srcInfo: ShotInfo
-    do { srcInfo = try MediaProbe.probe(URL(fileURLWithPath: input), paths: QueueController().paths) } catch { print("error: \(error.localizedDescription)"); return 1 }
+    do { srcInfo = try MediaProbe.probe(URL(fileURLWithPath: input)) } catch { print("error: \(error.localizedDescription)"); return 1 }
     let srcSize = Size(srcInfo.width, srcInfo.height)
     let catalog = PresetPlanner.catalog(for: srcSize)
     func entry(_ key: String) -> PresetEntry? {
@@ -112,11 +112,10 @@ func runCLI() async -> Int32 {
 @MainActor
 func runPreview(_ q: QueueController, preset: Preset, input: String, frame: Int, runs: Int) async -> Int32 {
     do {
-        let info = try MediaProbe.probe(URL(fileURLWithPath: input), paths: q.paths)
+        let info = try MediaProbe.probe(URL(fileURLWithPath: input))
         var tab = DocTab.fresh(path: input, info: info)
         tab.pipeline = Presets.instantiate(preset)
         var cfg = MLXServer.Config(executable: q.paths.mlxEngine, logURL: q.paths.previewsDir.appendingPathComponent("mlx-server.log"))
-        cfg.environment = ["QVU_FFMPEG": q.paths.ffmpeg, "QVU_FFPROBE": q.paths.ffprobe]
         let server = MLXServer(config: cfg)
         let renderer = PreviewRenderer(paths: q.paths, server: server, installer: q.installer)
         for n in 1...max(1, runs) {

@@ -17,6 +17,9 @@ public final class HoneStage {
     public var frameTimes: [Double] = []
     public private(set) var peakGB = 0.0
 
+    /// Where frames come from: AVFoundation in production; the parity tests inject the golden decoded frames.
+    public var source: FrameSource = MediaIO.source
+
     public init(events: EventSink, cancel: CancelToken? = nil) { self.events = events; self.cancel = cancel }
 
     /// hone.sample_indices(total, 5): rounded (half to even) points of linspace(0, total - 1, min(5, total)), unique, sorted.
@@ -32,7 +35,7 @@ public final class HoneStage {
 
     public func run(_ job: StageSpec) throws {
         let t0 = Date()
-        let info = try FFmpegIO.probe(job.input)
+        let info = try source.probe(job.input)
         let start = job.rangeStart, count = job.rangeCount
         let total = count > 0 ? count : info.frames - start
         let w = info.width, h = info.height
@@ -45,7 +48,7 @@ public final class HoneStage {
         var samples: [[Float]] = []
         var i = 0
         do {
-            try FFmpegIO.readFrames(job.input, info: info, start: start, count: count) { data in
+            try source.readFrames(job.input, info: info, start: start, count: count) { data in
                 if wanted.contains(i) {
                     samples.append(data.withUnsafeBytes { $0.bindMemory(to: UInt16.self).map { Float($0) / 65535 } })
                 }
@@ -141,7 +144,7 @@ public final class HoneStage {
         }
         defer { prof.report() }
         do {
-            try FFmpegIO.readFrames(job.input, info: info, start: start, count: count) { data in
+            try source.readFrames(job.input, info: info, start: start, count: count) { data in
                 try cancel?.check()
                 prof.mark("decode", nil)
                 let tf = Date()
@@ -171,7 +174,7 @@ public final class HoneStage {
                     prof.mark("grain_wait", normals)
                     let out = HoneMath.postprocess(sr: sr, lanczos: lan, values: values, recover: recover, grain: grain, grainSize: grainSize, normals: normals)
                     prof.mark("postprocess", out)
-                    // frame n runs on the GPU while frame n - 1 goes to ffmpeg
+                    // frame n runs on the GPU while frame n - 1 goes to the encoder
                     let q = MediaGeometry.quantise(out)
                     asyncEval(q)
                     try writePending()
@@ -210,11 +213,14 @@ public final class FinalStage {
     let cancel: CancelToken?
     public var frameTap: ((Data) -> Void)?
 
+    /// Where frames come from: AVFoundation in production; the parity tests inject the golden decoded frames.
+    public var source: FrameSource = MediaIO.source
+
     public init(events: EventSink, cancel: CancelToken? = nil) { self.events = events; self.cancel = cancel }
 
     public func run(_ job: StageSpec) throws {
         let t0 = Date()
-        let info = try FFmpegIO.probe(job.input)
+        let info = try source.probe(job.input)
         let start = job.rangeStart, count = job.rangeCount
         let total = count > 0 ? count : info.frames - start
         let w = info.width, h = info.height
@@ -230,10 +236,10 @@ public final class FinalStage {
         if job.bool("still", false) {
             var wrote = false
             do {
-                try FFmpegIO.readFrames(job.input, info: info, start: start, count: 1) { data in
+                try source.readFrames(job.input, info: info, start: start, count: 1) { data in
                     let f = treat(data)
                     frameTap?(f)
-                    try ProResEncoder.writePNG16(path: job.output, frame: f, width: tw, height: th)
+                    try MediaIO.writePNG16(path: job.output, frame: f, width: tw, height: th)
                     wrote = true
                     throw StopDecoding()
                 }
@@ -250,7 +256,7 @@ public final class FinalStage {
                                     audioRange: (aStart, aCount), colour: colour)
         var n = 0
         do {
-            try FFmpegIO.readFrames(job.input, info: info, start: start, count: count) { data in
+            try source.readFrames(job.input, info: info, start: start, count: count) { data in
                 try cancel?.check()
                 let f = treat(data)
                 frameTap?(f)

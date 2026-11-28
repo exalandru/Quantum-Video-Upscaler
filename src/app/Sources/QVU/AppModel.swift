@@ -76,11 +76,10 @@ final class AppModel: JobNotifier {
         self.queue = queue
         let paths = queue.paths
         var cfg = MLXServer.Config(executable: paths.mlxEngine, logURL: paths.previewsDir.appendingPathComponent("mlx-server.log"))
-        cfg.environment = ["QVU_FFMPEG": paths.ffmpeg, "QVU_FFPROBE": paths.ffprobe]
         let server = MLXServer(config: cfg)
         self.mlxServer = server
         queue.willUseGPU = { [server] in server.stop() }
-        self.tabs = TabsModel(file: paths.tabsFile, thumbsDir: paths.thumbsDir, probe: { try MediaProbe.probe($0, paths: paths) })
+        self.tabs = TabsModel(file: paths.tabsFile, thumbsDir: paths.thumbsDir, probe: { try MediaProbe.probe($0) })
         self.lane = PreviewLane()
         queue.notifier = self
         queue.loadFromDisk()
@@ -88,7 +87,7 @@ final class AppModel: JobNotifier {
         userPresets = Presets.loadUser(from: paths.presetsDir)
 
         tabs.presets = { [weak self] in self?.userPresets ?? [] }
-        tabs.makeThumbnail = { tab, url in try? MediaProbe.thumbnail(of: URL(fileURLWithPath: tab.shotPath), info: tab.info, to: url, paths: paths) }
+        tabs.makeThumbnail = { tab, url in try? MediaProbe.thumbnail(of: URL(fileURLWithPath: tab.shotPath), info: tab.info, to: url) }
         tabs.load()
         tabs.onChange = { [weak self] t in MainActor.assumeIsolated { self?.tabChanged(t) } }
 

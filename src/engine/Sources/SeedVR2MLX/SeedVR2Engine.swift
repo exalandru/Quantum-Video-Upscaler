@@ -36,6 +36,9 @@ public final class SeedVR2Engine {
         setenv("MLX_CONV_WINOGRAD", "0", 1)
     }
 
+    /// Where frames come from: AVFoundation in production; the parity tests inject the golden decoded frames.
+    public var source: FrameSource = MediaIO.source
+
     public init(events: EventSink, cancel: CancelToken = CancelToken()) {
         Self.configureMLX()
         self.events = events; self.cancel = cancel
@@ -69,10 +72,10 @@ public final class SeedVR2Engine {
 
         // 1. decode
         events.progress("decode", 0, 1)
-        let info = try FFmpegIO.probe(job.input)
+        let info = try source.probe(job.input)
         var src: [Data] = []
         let expect = job.rangeCount > 0 ? job.rangeCount : info.frames
-        try FFmpegIO.readFrames(job.input, info: info, start: job.rangeStart, count: job.rangeCount) { f in
+        try source.readFrames(job.input, info: info, start: job.rangeStart, count: job.rangeCount) { f in
             src.append(f)
             events.progress("decode", min(src.count, expect), expect)
             try cancel.check()
@@ -210,7 +213,7 @@ public final class SeedVR2Engine {
 
         // 5. VAE decode + overlap blend + colour correction + encode (streamed slice by slice)
         t = Date()
-        let enc = try FFmpegIO.Encoder(path: job.output, width: tw, height: th, fps: info.fps)
+        let enc = try MediaIO.Encoder(path: job.output, width: tw, height: th, fps: info.fps, kind: .intermediate)
         var failed = true
         defer { if failed { enc.abort() } }
         var written = 0

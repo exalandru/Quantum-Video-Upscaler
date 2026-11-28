@@ -5,16 +5,15 @@ ENGINEDIR := $(ROOT)/src/engine
 APPDIR    := $(ROOT)/src/app
 APP       := $(DIST)/QVU.app
 
-.PHONY: help build app ffmpeg test test-engine test-app install dmg run clean
+.PHONY: help build app test test-engine test-app install dmg run clean
 
 help:
 	@printf '%s\n' \
-		'make app            Build dist/QVU.app (engine, bundled FFmpeg, ad-hoc signed)' \
+		'make app            Build dist/QVU.app (engine + app, ad-hoc signed)' \
 		'make test           Run the engine and app test suites (several minutes)' \
 		'make install        Copy dist/QVU.app to /Applications (refuses while QVU is running)' \
 		'make dmg            Package dist/QVU.app into dist/Quantum-Video-Upscale-<version>.dmg' \
 		'make run            Build and open the app' \
-		'make ffmpeg         Build the LGPL FFmpeg from its pinned source (done by make app)' \
 		'make clean          Remove dist/, build/ and the SwiftPM build directories'
 
 build: app
@@ -22,16 +21,13 @@ build: app
 app:
 	$(MAKE) -C "$(APPDIR)" app
 
-ffmpeg:
-	"$(ROOT)/tools/ffmpeg/build.sh"
-
 test: test-engine test-app
 
 # The goldens were captured with MLX's Winograd convolution off; with it on, the conv-heavy parity tests drift.
-test-engine: ffmpeg
+test-engine:
 	cd "$(ENGINEDIR)" && MLX_CONV_WINOGRAD=0 swift test
 
-test-app: ffmpeg
+test-app:
 	cd "$(APPDIR)" && swift test
 
 install: app

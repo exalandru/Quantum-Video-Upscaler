@@ -8,7 +8,7 @@ public struct ShotInfo: Codable, Equatable, Sendable {
     public var fps: String            // "24/1"
     public var frames: Int
     public var duration: Double
-    public var colorSpace: String?    // ffprobe color_space, e.g. "smpte170m"
+    public var colorSpace: String?    // colour matrix name, e.g. "smpte170m"
     public var colorPrimaries: String?
     public var colorTransfer: String?
     public var colorRange: String?

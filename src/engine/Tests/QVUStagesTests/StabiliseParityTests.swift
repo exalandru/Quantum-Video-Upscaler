@@ -1,11 +1,12 @@
 import Foundation
 import XCTest
 import MLX
+import MediaTestSupport
 import SeedVR2MLX
 @testable import QVUStages
 
 /// The standalone `stabilise` stage and stabilise_frame against the frozen reference goldens (goldens/stabilise): >= 45 dB on the
-/// uint16 frames handed to the encoder, identical frame count / size / codec / ffmpeg command / done event.
+/// uint16 frames handed to the encoder, identical frame count / size / codec / done event.
 final class StabiliseParityTests: XCTestCase {
     func testSplitSigma() throws {
         let meta = try Goldens.meta("stabilise")
@@ -49,6 +50,7 @@ final class StabiliseParityTests: XCTestCase {
             let out = Repo.scratch.appendingPathComponent("stabilise_\(name).mov").path
             var lines: [String] = []
             let stage = StabiliseStage(events: EventSink.capturing { lines.append($0) })
+            stage.source = GoldenFrameSource(try Goldens.npy("stabilise", "inputs/frames.npy"))
             var got: [Data] = []
             stage.frameTap = { got.append($0) }
             try stage.run(StageSpec(stage: "stabilise", input: input, output: out, params: params))
@@ -62,16 +64,11 @@ final class StabiliseParityTests: XCTestCase {
             let done = parsed.last!
             let gdone = (e["events"] as! [[String: Any]]).last!
             for k in ["event", "frames", "width", "height"] { XCTAssertEqual(done[k].map { "\($0)" }, gdone[k].map { "\($0)" }, "\(name) done \(k)") }
-            // the ffmpeg command and the file
-            let args = ProResEncoder.arguments(tmp: "<out>.part.mov", width: gold.shape[2], height: gold.shape[1], fps: "24/1", kind: .intermediate)
-            XCTAssertEqual(["<ffmpeg>"] + args, e["ffmpeg_encode_cmd"] as! [String], name)
-            let info = try FFmpegIO.probe(out)
-            XCTAssertEqual([info.width, info.height, info.frames], [gold.shape[2], gold.shape[1], gold.shape[0]], name)
-            let s = try Repo.ffprobeSummary(out, args: ["-v", "error", "-show_entries", "stream=codec_name,profile,pix_fmt", "-of", "json"])
-            let v = (s["streams"] as! [[String: Any]])[0]
-            XCTAssertEqual(v["codec_name"] as? String, "prores"); XCTAssertEqual(v["profile"] as? String, "XQ")
-            XCTAssertEqual(v["pix_fmt"] as? String, "yuv444p12le")
-            print("[parity] stabilise stage \(name) file: \(info.width)x\(info.height) \(info.frames) frames, prores XQ yuv444p12le")
+            // the file, read by the independent atom reader
+            let qt = try QuickTimeInfo.read(out)
+            XCTAssertEqual([qt.video?.width, qt.video?.height, qt.video?.samples], [gold.shape[2], gold.shape[1], gold.shape[0]], name)
+            XCTAssertEqual(qt.video?.fourCC, "ap4x", name)
+            print("[parity] stabilise stage \(name) file: \(gold.shape[2])x\(gold.shape[1]) \(gold.shape[0]) frames, prores XQ ap4x")
             try? FileManager.default.removeItem(atPath: out)
         }
     }

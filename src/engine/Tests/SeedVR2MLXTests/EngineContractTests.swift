@@ -1,6 +1,7 @@
 import Foundation
 import MLX
 import XCTest
+import MediaTestSupport
 @testable import SeedVR2MLX
 
 /// The stage-job contract of the engine process: parsing of the file the app writes, events, weight checks. Heavier cases
@@ -60,14 +61,11 @@ final class EngineContractTests: XCTestCase {
         XCTAssertTrue(lines[0].contains("\"id\":\"r1\""))
     }
 
-    func testDecodeFilterKeepsTheReferenceColourHandling() {
-        let sd = MediaInfo(width: 854, height: 480, fps: "24/1", frames: 145, colorSpace: "smpte170m", colorRange: "tv")
-        XCTAssertEqual(FFmpegIO.decodeFilter(info: sd, start: 0, count: 0),
-                       "scale=in_color_matrix=bt601:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,format=rgb48le")
-        let hd = MediaInfo(width: 1920, height: 1080, fps: "24/1", frames: 100, colorSpace: "bt709", colorRange: "pc")
-        XCTAssertEqual(FFmpegIO.decodeFilter(info: hd, start: 40, count: 21),
-                       "trim=start_frame=40:end_frame=61,setpts=PTS-STARTPTS,scale=in_color_matrix=bt709:in_range=pc:out_range=pc:flags=accurate_rnd+full_chroma_int,format=rgb48le")
-        XCTAssertEqual(FFmpegIO.matrix(for: MediaInfo(width: 1, height: 1, fps: "1/1", frames: 1, colorSpace: nil)), "bt709")
+    /// The reference's colour rule survives the move to AVFoundation: SMPTE 170M / BT.470BG sources decode with BT.601, everything else BT.709.
+    func testSourceMatrixRule() {
+        func m(_ cs: String?) -> String { MediaIO.matrix(for: MediaInfo(width: 1, height: 1, fps: "1/1", frames: 1, colorSpace: cs)) }
+        XCTAssertEqual(m("smpte170m"), "bt601"); XCTAssertEqual(m("bt470bg"), "bt601")
+        XCTAssertEqual(m("bt709"), "bt709"); XCTAssertEqual(m(nil), "bt709"); XCTAssertEqual(m("bt2020nc"), "bt709")
     }
 
     func testWeightFilesAreCheckedAgainstTheirManifests() throws {
@@ -99,11 +97,7 @@ final class EngineContractTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let src = dir.appendingPathComponent("in.mov").path
-        let gen = Process()
-        gen.executableURL = URL(fileURLWithPath: FFmpegIO.ffmpeg)
-        gen.arguments = ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=24:duration=0.5", "-frames:v", "9", "-c:v", "prores_ks", "-profile:v", "3", src]
-        try gen.run(); gen.waitUntilExit()
-        XCTAssertEqual(gen.terminationStatus, 0)
+        try TestClip.write(src, frames: 9)
 
         var lines: [String] = []
         let ev = EventSink.capturing { lines.append($0) }
@@ -112,8 +106,8 @@ final class EngineContractTests: XCTestCase {
         let job = try StageJob.parse(Data(#"{"stage":"seedvr2","input":"\#(src)","output":"\#(out)","params":{"output":"x2","softness":0.3,"color":"lab","seed":7,"batch":"auto",\#(weights)},"range":{"start":0,"count":9}}"#.utf8))
         let s = try engine.run(job)
         XCTAssertEqual(s.frames, 9); XCTAssertEqual(s.width, 192); XCTAssertEqual(s.height, 128)
-        XCTAssertEqual(try FFmpegIO.countFrames(out), 9)
-        let info = try FFmpegIO.probe(out)
+        XCTAssertEqual(try MediaIO.countFrames(out), 9)
+        let info = try MediaIO.probe(out)
         XCTAssertEqual(info.width, 192); XCTAssertEqual(info.height, 128)
         XCTAssertFalse(FileManager.default.fileExists(atPath: out + ".part.mov"))
         let objs = lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
@@ -147,10 +141,7 @@ final class EngineContractTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let src = dir.appendingPathComponent("in.mov").path
-        let gen = Process()
-        gen.executableURL = URL(fileURLWithPath: FFmpegIO.ffmpeg)
-        gen.arguments = ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=24", "-frames:v", "22", "-c:v", "prores_ks", src]
-        try gen.run(); gen.waitUntilExit()
+        try TestClip.write(src, frames: 22)
         var lines: [String] = []
         let engine = SeedVR2Engine(events: EventSink.capturing { lines.append($0) })
         for (batch, n) in [("9", 22), ("auto", 22), ("5", 22)] {
@@ -159,7 +150,7 @@ final class EngineContractTests: XCTestCase {
             let job = try StageJob.parse(Data(#"{"stage":"seedvr2","input":"\#(src)","output":"\#(out)","params":{"output":"x2","batch":"\#(batch)","color":"wavelet",\#(weights)}}"#.utf8))
             let s = try engine.run(job)
             XCTAssertEqual(s.frames, n, "batch \(batch)")
-            XCTAssertEqual(try FFmpegIO.countFrames(out), n, "batch \(batch)")
+            XCTAssertEqual(try MediaIO.countFrames(out), n, "batch \(batch)")
             // progress is in frames of the shot: never above the total (overlapping batches process more), ending at the total
             let prog = lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.filter { $0["event"] as? String == "progress" }
             for p in prog { XCTAssertLessThanOrEqual(p["done"] as? Int ?? 0, p["total"] as? Int ?? 0, "\(p)") }
@@ -176,10 +167,7 @@ final class EngineContractTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let src = dir.appendingPathComponent("in.mov").path
-        let gen = Process()
-        gen.executableURL = URL(fileURLWithPath: FFmpegIO.ffmpeg)
-        gen.arguments = ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=24", "-frames:v", "9", "-c:v", "prores_ks", src]
-        try gen.run(); gen.waitUntilExit()
+        try TestClip.write(src, frames: 9)
         let cancel = CancelToken()
         var n = 0
         let ev = EventSink.capturing { l in if l.contains("\"phase\":\"dit\"") { n += 1; if n == 3 { cancel.cancel() } } }

@@ -13,8 +13,8 @@ public struct EngineResult: Sendable {
     public var cancelled = false
 }
 
-/// One engine process (`qvu-engine <stage_job.json>`), spawned with posix_spawn in its own process group so cancel reaches every child
-/// (ffmpeg included): SIGTERM to the group, SIGKILL after 10 s.
+/// One engine process (`qvu-engine <stage_job.json>`), spawned with posix_spawn in its own process group so cancel reaches every child:
+/// SIGTERM to the group, SIGKILL after 10 s.
 public final class EngineProcess: Sendable {
     private struct State: Sendable {
         var pid: pid_t = 0
@@ -48,8 +48,6 @@ public final class EngineProcess: Sendable {
         posix_spawnattr_setpgroup(&attr, 0)
 
         var env = ProcessInfo.processInfo.environment
-        env["QVU_FFMPEG"] = paths.ffmpeg
-        env["QVU_FFPROBE"] = paths.ffprobe
         env["MLX_CONV_WINOGRAD"] = "0"
         env["TMPDIR"] = paths.tmpDir.path + "/"
         try? FileManager.default.createDirectory(at: paths.tmpDir, withIntermediateDirectories: true)
