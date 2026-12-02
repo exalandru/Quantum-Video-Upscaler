@@ -14,7 +14,7 @@ public struct Paths: Sendable {
 
     public var home: URL
     public var presetsDir: URL
-    /// `qvu-engine` (runs every step and converts models): `$QVU_MLX_ENGINE`, else bundled next to the app executable, else the
+    /// `qvu-engine` (runs every step): `$QVU_MLX_ENGINE`, else bundled next to the app executable, else the
     /// SwiftPM release build of this checkout.
     public var mlxEngine: URL
     /// The SeedVR2 positive text embedding (bundled with the app).

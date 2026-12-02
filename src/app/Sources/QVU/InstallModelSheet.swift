@@ -3,8 +3,8 @@ import QVUCore
 import SwiftUI
 
 /// Install sheet (the design of Quantum Image Studio's InstallModelSheet): pick a SeedVR2 model and a precision (q8 / q6, the
-/// one that fits this Mac's RAM is recommended), see the disk needed, the licences, then download -> convert -> verify with
-/// progress, cancel and resume. Hone is listed below (5 MB, also installed by itself the first time a Hone stage runs).
+/// one that fits this Mac's RAM is recommended), see the disk needed, the licences, then download -> verify with progress,
+/// cancel and resume; an installed precision can be removed (confirmation first). Hone is listed below (5 MB, also installed by itself the first time a Hone stage runs).
 struct InstallModelSheet: View {
     @Bindable var app: AppModel
     let initialModel: SeedModel
@@ -55,6 +55,24 @@ struct InstallModelSheet: View {
             precision = initialPrecision ?? recommendation.recommended
         }
         .onChange(of: model) { _, _ in if initialPrecision == nil || model != initialModel { precision = recommendation.recommended } }
+        .alert(app.modelPendingRemove.map { "Remove \($0.title)?" } ?? "",
+               isPresented: Binding(get: { app.modelPendingRemove != nil }, set: { if !$0 { app.modelPendingRemove = nil } }),
+               presenting: app.modelPendingRemove) { t in
+            Button("Remove", role: .destructive) { app.performRemove(t) }
+            Button("Cancel", role: .cancel) { app.modelPendingRemove = nil }
+        } message: { t in
+            Text(removeMessage(t))
+        }
+    }
+
+    private func removeMessage(_ t: InstallTarget) -> String {
+        let freed = gb(models.bytesFreed(by: t))
+        switch t {
+        case .hone: return "This frees \(freed). Hone installs again by itself the next time a Hone stage runs."
+        case .seedvr2(let m, let p):
+            let lastOne = models.bytesFreed(by: t) > InstalledModels.folderBytes(models.ditFolder(m, p))
+            return "This frees \(freed)\(lastOne ? ", the shared VAE included (no other SeedVR2 model is installed)" : ""). Jobs that use \(m.label) \(p.label) need it installed again (\(gb(ModelCatalogue.ditBytes(m, p))) download)."
+        }
     }
 
     // MARK: header
@@ -68,7 +86,7 @@ struct InstallModelSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(activeProgress.map { "Installing \($0.target.title)" } ?? "Install SeedVR2 \(model.label)")
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-                Text("Downloads the official weights from Hugging Face and converts them on this Mac. Nothing is uploaded.")
+                Text("Downloads the MLX weights (converted from ByteDance's official checkpoints) from Hugging Face. Nothing is uploaded.")
                     .font(Theme.fontSM()).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,9 +137,10 @@ struct InstallModelSheet: View {
                         else if !o.fits { Tag(text: "Too heavy for this Mac", style: .warn) }
                     }
                     Text(String(format: "DiT phase ≈ %.1f GB · %@ on disk · %@", o.ditPeakGB, gb(o.diskBytes),
-                                o.precision == .q8 ? "closest to the original fp16 weights" : "within ≈ 50 dB PSNR of q8, smaller DiT phase and file"))
+                                o.precision == .q8 ? "closest to the original weights" : "within ≈ 50 dB PSNR of q8, smaller DiT phase and file"))
                         .font(Theme.fontXS()).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.trailing, installed ? 84 : 0)          // room for the Remove button
                 Spacer(minLength: 0)
             }
             .padding(Theme.s2)
@@ -130,6 +149,14 @@ struct InstallModelSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            if installed {
+                Button("Remove") { app.confirmRemove(.seedvr2(model, o.precision)) }
+                    .buttonStyle(QVUButtonStyle(kind: .danger, height: 24))
+                    .help("Delete \(model.label) \(o.precision.label) from this Mac")
+                    .padding(.trailing, Theme.s2)
+            }
+        }
     }
 
     private var diskSection: some View {
@@ -137,9 +164,8 @@ struct InstallModelSheet: View {
         return VStack(alignment: .leading, spacing: Theme.s1) {
             HeaderLabel(text: "Disk")
             Grid(alignment: .leading, horizontalSpacing: Theme.s3, verticalSpacing: 4) {
-                GridRow { label("Download"); value(models.vaeInstalled ? gb(d.downloadBytes) : "\(gb(d.downloadBytes)) (incl. the shared VAE, \(gb(ModelCatalogue.vaeFile.bytes)), once)") }
+                GridRow { label("Download"); value(models.vaeInstalled ? gb(d.downloadBytes) : "\(gb(d.downloadBytes)) (incl. the shared VAE, \(gb(ModelCatalogue.vaeBytes)), once)") }
                 GridRow { label("Installed size"); value(gb(d.resultBytes)) }
-                GridRow { label("Needed during install"); value("\(gb(d.neededBytes)) (the originals are deleted after the converted files are verified)") }
                 GridRow { label("Free on \(d.volumeName)"); value(gb(d.freeBytes)).foregroundStyle(d.hasEnoughSpace ? Theme.text : Theme.down) }
             }
             if !d.hasEnoughSpace { note("Not enough space: \(gb(d.shortfallBytes)) more needed.", color: Theme.down, tint: Theme.downTint) }
@@ -154,21 +180,15 @@ struct InstallModelSheet: View {
     private func progressSection(_ p: InstallProgress) -> some View {
         VStack(alignment: .leading, spacing: Theme.s2) {
             ProgressView(value: p.overallFraction).tint(Theme.accent)
-            step(1, "Download", done: [.converting, .verifying, .cleaningUp, .completed].contains(p.phase),
+            step(1, "Download", done: [.verifying, .cleaningUp, .completed].contains(p.phase),
                  active: p.phase == .downloading || p.phase == .checkingDisk,
                  detail: String(format: "%.0f / %.0f MB%@", Double(p.downloadedBytes) / 1e6, Double(p.downloadTotalBytes) / 1e6,
                                 p.phase == .downloading && p.bytesPerSecond > 0 ? String(format: " · %.1f MB/s · %@", p.bytesPerSecond / 1e6, p.currentFile) : ""))
-            if p.target != .hone {
-                step(2, "Convert to \(precisionLabel(p.target)) (MLX affine, group 64)", done: [.verifying, .cleaningUp, .completed].contains(p.phase), active: p.phase == .converting,
-                     detail: p.convertTotal > 1 ? "\(p.convertDone) / \(p.convertTotal) tensors" : "")
-            }
-            step(p.target == .hone ? 2 : 3, "Verify (SHA-256) and delete the downloaded originals", done: p.phase == .completed, active: p.phase == .verifying || p.phase == .cleaningUp,
+            step(2, "Verify (SHA-256)", done: p.phase == .completed, active: p.phase == .verifying || p.phase == .cleaningUp,
                  detail: p.phase == .verifying ? "\(Int(p.verifyFraction * 100)) %" : "")
             Hint(text: "Cancel keeps the downloaded part: the next install resumes there.")
         }
     }
-
-    private func precisionLabel(_ t: InstallTarget) -> String { if case .seedvr2(_, let q) = t { q.label } else { "" } }
 
     private func step(_ n: Int, _ title: String, done: Bool, active: Bool, detail: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
@@ -189,13 +209,17 @@ struct InstallModelSheet: View {
     private var licenceSection: some View {
         VStack(alignment: .leading, spacing: 4) {
             HeaderLabel(text: "Licences")
-            Text("SeedVR2 © ByteDance Seed, Apache-2.0 · fp16 weights repacked by numz (huggingface.co/numz/SeedVR2_comfyUI)")
+            Text("SeedVR2 © ByteDance Seed, Apache-2.0 · MLX conversion of the official weights by exalandru (huggingface.co/\(target.source.repo))")
                 .font(Theme.fontXS()).foregroundStyle(Theme.muted)
             HStack(spacing: Theme.s1) {
                 Text("Hone 1.0: Real-ESRGAN © Xintao Wang, BSD-3-Clause · MLX weights by mlx-community")
                     .font(Theme.fontXS()).foregroundStyle(Theme.muted)
                 Spacer(minLength: 0)
-                if models.honeInstalled { Tag(text: "Hone installed", style: .live) }
+                if models.honeInstalled {
+                    Tag(text: "Hone installed", style: .live)
+                    Button("Remove") { app.confirmRemove(.hone) }.buttonStyle(QVUButtonStyle(kind: .danger, height: 24))
+                        .help("Delete Hone from this Mac")
+                }
                 else if !app.installing { Button("Install Hone (5 MB)") { app.startInstall(.hone) }.buttonStyle(QVUButtonStyle(height: 24)) }
             }
             Button("Third-party notices…") { NSWorkspace.shared.open(BundledResources.thirdPartyNotices) }
@@ -215,7 +239,7 @@ struct InstallModelSheet: View {
                     let resumable = target.downloads(models).reduce(0) { $0 + $1.bytes } > disk.downloadBytes
                     Button(resumable ? "Resume install \(precision.label)" : "Install \(model.label) \(precision.label)") { app.startInstall(target) }
                         .buttonStyle(QVUButtonStyle(kind: .primary))
-                        .disabled(!disk.hasEnoughSpace || !app.queue.paths.mlxEngineAvailable)
+                        .disabled(!disk.hasEnoughSpace)
                 }
             }
         }

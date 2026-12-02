@@ -2,10 +2,11 @@ import CryptoKit
 import Foundation
 import MLX
 
-/// On-device conversion of an official SeedVR2 fp16 DiT checkpoint (numz/SeedVR2_comfyUI) into the MLX file the engine
-/// loads: every block Linear weight (attn.proj_qkv, attn.proj_out, mlp.*) MLX-affine quantised to `bits` (8 or 6) with
+/// Conversion of an official SeedVR2 DiT checkpoint (re-saved as bf16 safetensors by tools/pth_to_safetensors.py) into the
+/// MLX file the engine loads: every block Linear weight (attn.proj_qkv, attn.proj_out, mlp.*) MLX-affine quantised to `bits` (8 or 6) with
 /// group size 64 (packed U32 weight + BF16 scales + BF16 biases), every other tensor bf16 (the DiT runs in bf16: fp16
-/// overflows to NaN in this network). Run by `qvu-engine convert`; the app's installer drives it.
+/// overflows to NaN in this network). Run by `qvu-engine convert` from tools/publish-seedvr2-weights.sh, which builds the
+/// Hugging Face repositories the app installs from.
 ///
 /// Output folder layout (written to `<out>.partial/`, renamed to `<out>` only when complete):
 ///   dit.safetensors   deterministic safetensors (names sorted, sorted JSON header, 8-byte aligned)
@@ -40,7 +41,7 @@ public enum SeedVR2Converter {
         k.hasPrefix("blocks.") && k.hasSuffix(".weight") && (k.contains(".proj_qkv.") || k.contains(".proj_out.") || k.contains(".mlp."))
     }
 
-    /// Converts `source` (fp16 safetensors) for `model` ("3b" | "7b" | "7b_sharp") into `out`. `progress(done, total)` per written
+    /// Converts `source` (bf16 or fp16 safetensors) for `model` ("3b" | "7b" | "7b_sharp") into `out`. `progress(done, total)` per written
     /// tensor; `cancel` is checked between tensors. A checkpoint whose key set differs from the model's key table is refused.
     @discardableResult
     public static func convertDiT(sourceURL: URL, model: String, bits: Int, out: URL, source: Source,

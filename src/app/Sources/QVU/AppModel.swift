@@ -64,6 +64,8 @@ final class AppModel: JobNotifier {
     var installError: String?
     var installing: Bool { installTask != nil }
     private var installTask: Task<Void, Never>?
+    /// The installed model the user asked to remove (the confirmation alert is up).
+    var modelPendingRemove: InstallTarget?
     var toast: String?
     private var toastTask: Task<Void, Never>?
     private var shownTabID: UUID?
@@ -248,6 +250,34 @@ final class AppModel: JobNotifier {
         }
     }
     func cancelInstall() { queue.installer.cancel() }
+
+    /// Why an installed model cannot be removed right now (a render or a preview may be reading its weights), else nil.
+    var removeBlockedReason: String? {
+        if installing { return "An install is running" }
+        if queue.running { return "A render is running: wait for it or pause the queue" }
+        if lane.scheduler.running != nil { return "A preview is rendering" }
+        return nil
+    }
+    func confirmRemove(_ target: InstallTarget) {
+        if let r = removeBlockedReason { installError = "Cannot remove \(target.title) now: \(r)."; return }
+        installError = nil
+        modelPendingRemove = target
+    }
+    /// Deletes the model's files. The warm preview engine is stopped first, so the removed weights leave the memory too.
+    func performRemove(_ target: InstallTarget) {
+        modelPendingRemove = nil
+        if let r = removeBlockedReason { installError = "Cannot remove \(target.title) now: \(r)."; return }
+        let models = queue.paths.models
+        let freed = models.bytesFreed(by: target)
+        mlxServer.stop()
+        do {
+            try models.remove(target)
+            showToast(String(format: "Removed %@ · %.1f GB freed", target.title, Double(freed) / 1e9))
+        } catch {
+            installError = "Could not remove \(target.title): \(error.localizedDescription)"
+        }
+        refreshStatus()
+    }
 
     /// Settings: the default folder of finished renders (a job's own folder wins).
     func chooseDefaultOutputFolder() {

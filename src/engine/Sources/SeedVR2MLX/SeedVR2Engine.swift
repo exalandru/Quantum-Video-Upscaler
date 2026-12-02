@@ -62,7 +62,14 @@ public final class SeedVR2Engine {
         let files = try SeedWeights.resolve(job: job)
         try files.checkSizes()
         let precision = files.ditBits().map { "q\($0)" } ?? job.precision
-        let key = "\(files.dit.path)|\(files.vae.path)|\(files.textPos.path)"
+        // The file identities (inode, size, modification time) are in the key: a model removed and installed again at the
+        // same path must not run on the weights still in memory.
+        func identity(_ u: URL) -> String {
+            let a = try? FileManager.default.attributesOfItem(atPath: u.path)
+            let mtime = (a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(u.path)#\((a?[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0)/\((a?[.size] as? NSNumber)?.int64Value ?? 0)/\(mtime)"
+        }
+        let key = [files.dit, files.vae, files.textPos].map(identity).joined(separator: "|")
         if let k = loadedKey, k != key { unloadModels() }
 
         let monitor = FootprintMonitor(events: events)

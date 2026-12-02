@@ -48,7 +48,7 @@ public enum SystemInfo {
     }
 
     /// The status bar's model entry: installed SeedVR2 models with their precisions, and Hone. Missing models point to the
-    /// install sheet (Models…), which downloads the official weights and converts them on this Mac.
+    /// install sheet (Models…), which downloads the weights from Hugging Face.
     public static func modelStatus(paths: Paths) -> [ModelStatus] {
         let m = paths.models
         var parts = m.available.map { "\($0.model.label) \($0.precisions.map(\.label).joined(separator: "+"))" }

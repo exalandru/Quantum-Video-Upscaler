@@ -1,21 +1,21 @@
 # QVU third-party notices
 
-QVU downloads model weights from their official Hugging Face repositories and converts them on your Mac. No weights are
-redistributed by QVU; it bundles only the two SeedVR2 text embeddings. The weights stay
-under their own licences.
+QVU downloads model weights from Hugging Face; it bundles only the two SeedVR2 text embeddings. The weights stay under
+their own licences.
 
 ## SeedVR2 (3B, 7B, 7B sharp) — Apache License 2.0
 
 - Model: SeedVR2, Copyright (c) 2025 ByteDance Ltd. and/or its affiliates (ByteDance Seed, https://github.com/ByteDance-Seed/SeedVR,
   paper arXiv:2506.05301). Licensed under the Apache License, Version 2.0.
-- Checkpoints: fp16 repack by numz, https://huggingface.co/numz/SeedVR2_comfyUI (revision
-  09ced71023636e9bc8cdf9cdecfb2625d1e691e8): `seedvr2_ema_3b_fp16.safetensors`, `seedvr2_ema_7b_fp16.safetensors`,
-  `seedvr2_ema_7b_sharp_fp16.safetensors`, `ema_vae_fp16.safetensors`.
-- Changes made on your Mac by QVU's installer (Apache-2.0 section 4): the DiT block Linear weights are quantised to MLX affine
-  8-bit (q8) or 6-bit (q6) with group size 64, the other DiT tensors are stored as bfloat16; the VAE is copied unchanged. No
-  training or fine-tuning.
-- Bundled with QVU: `text_pos.safetensors` and `text_neg.safetensors`, the positive / negative text embeddings shipped with
-  numz/ComfyUI-SeedVR2_VideoUpscaler (commit 4490bd1, Apache-2.0), stored as bfloat16 safetensors (tensor `emb`).
+- Official checkpoints: https://huggingface.co/ByteDance-Seed/SeedVR2-3B (revision 37255ff8cccfb01071b87f635a5948ca8d53117c:
+  `seedvr2_ema_3b.pth`, `ema_vae.pth`, `pos_emb.pt`, `neg_emb.pt`) and https://huggingface.co/ByteDance-Seed/SeedVR2-7B
+  (revision eb0c4281d41ba3767d4f14370f0e37e9e9180c16: `seedvr2_ema_7b.pth`, `seedvr2_ema_7b_sharp.pth`).
+- Installed from the MLX conversions https://huggingface.co/exalandru/seedvr2-8bit-mlx and
+  https://huggingface.co/exalandru/seedvr2-6bit-mlx (each file's source checkpoint and SHA-256 are in its `qvu-model.json`).
+  Changes (Apache-2.0 section 4): the DiT block Linear weights are quantised to MLX affine 8-bit (q8) or 6-bit (q6) with group
+  size 64, the other DiT tensors are stored as bfloat16; the VAE is stored as float16. No training or fine-tuning.
+- Bundled with QVU: `text_pos.safetensors` and `text_neg.safetensors`, the official positive / negative text embeddings
+  (`pos_emb.pt`, `neg_emb.pt` above), stored unchanged as bfloat16 safetensors (tensor `emb`).
 
 ## Real-ESRGAN realesr-general-x4v3 (Hone 1.0) — BSD 3-Clause License
 

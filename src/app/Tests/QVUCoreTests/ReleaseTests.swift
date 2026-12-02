@@ -3,27 +3,44 @@ import XCTest
 
 private func tmp() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("qvu-rel-\(UUID().uuidString)") }
 
-/// Writes the files it is asked for (content = file name repeated), optionally stopping half-way through one of them like a
-/// cancelled download (the `.part` stays). No network.
+/// Writes the files it is asked for (content = `payload["<repo>/<path>"]`, else bytes derived from the file name), optionally stopping
+/// half-way through one of them like a cancelled download (the `.part` stays). No network.
 final class FakeDownloader: FileDownloading, @unchecked Sendable {
     var stopAt: String?
     var requested: [[String]] = []
+    var repos: [String] = []
+    var payload: [String: Data] = [:]
     static func content(_ f: String, _ n: Int64) -> Data { Data((0 ..< Int(n)).map { UInt8(truncatingIfNeeded: $0 &+ f.utf8.count) }) }
-    static func file(_ path: String, bytes: Int64) throws -> HFFile {
-        let d = content(path, bytes)
+    static func file(_ path: String, bytes: Int64) throws -> HFFile { try file(path, data: content(path, bytes)) }
+    static func file(_ path: String, data d: Data) throws -> HFFile {
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("qvu-fake-\(UUID().uuidString)")
         try d.write(to: u); defer { try? FileManager.default.removeItem(at: u) }
-        return HFFile(path, bytes: bytes, sha256: try WeightVerifier.sha256(of: u))
+        return HFFile(path, bytes: Int64(d.count), sha256: try WeightVerifier.sha256(of: u))
+    }
+    /// A folder published in the repository of `p` (`<folder>/<weights>` + its `qvu-model.json`, as
+    /// tools/publish-seedvr2-weights.sh writes them; `m == nil`: the VAE); `manifestBits` makes the manifest lie about the precision.
+    func published(_ m: SeedModel?, _ p: SeedPrecision, manifestBits: Int? = nil, bytes: Int64 = 3000) throws -> [HFFile] {
+        let folder = m.map(InstalledModels.folderName) ?? "seedvr2-vae"
+        let name = m == nil ? InstalledModels.vaeName : InstalledModels.ditName
+        let w = try Self.file("\(folder)/\(name)", bytes: bytes)
+        let man = ModelManifest(formatVersion: 1, kind: m == nil ? "seedvr2-vae" : "seedvr2-dit", model: m?.rawValue,
+                                bits: m == nil ? nil : (manifestBits ?? p.bits), groupSize: m == nil ? nil : 64,
+                                source: .init(repo: "ByteDance-Seed/SeedVR2-3B", revision: "rev", file: "x.pth", sha256: nil),
+                                files: [.init(path: name, bytes: w.bytes, sha256: w.sha256)], totalBytes: w.bytes, licence: "Apache-2.0")
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+        let mf = try Self.file("\(folder)/\(InstalledModels.manifestName)", data: try e.encode(man))
+        payload["\(ModelCatalogue.seedvr2Source(p).repo)/\(mf.path)"] = try e.encode(man)
+        return [w, mf]
     }
     func download(source: HFSource, files: [HFFile], into dir: URL, onProgress: (@Sendable (DownloadProgress) -> Void)?) async throws {
-        requested.append(files.map(\.path))
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        requested.append(files.map(\.path)); repos.append(source.repo)
         for (i, f) in files.enumerated() {
             let final = dir.appendingPathComponent(f.path)
+            try FileManager.default.createDirectory(at: final.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: final.path) { continue }
             let part = HFDownloader.partURL(final)
             var have = (try? Data(contentsOf: part)) ?? Data()
-            let all = Self.content(f.path, f.bytes)
+            let all = payload["\(source.repo)/\(f.path)"] ?? Self.content(f.path, f.bytes)
             if f.path == stopAt {
                 stopAt = nil
                 try all.prefix(Int(f.bytes / 2)).write(to: part)
@@ -37,24 +54,6 @@ final class FakeDownloader: FileDownloading, @unchecked Sendable {
         }
     }
     func cancel() {}
-}
-
-/// A stand-in for `qvu-engine convert`: writes `<out>/dit.safetensors` and a manifest with its real SHA-256 (POSIX sh).
-func fakeConvertEngine(_ dir: URL, fail: Bool = false) throws -> URL {
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let u = dir.appendingPathComponent("fake-qvu-engine.sh")
-    let body = fail ? #"echo '{"event":"error","message":"checkpoint keys differ from the 3b key table"}'; exit 1"# : #"""
-    while [ $# -gt 0 ]; do case "$1" in --out) OUT="$2"; shift;; --bits) BITS="$2"; shift;; --model) MODEL="$2"; shift;; esac; shift; done
-    mkdir -p "$OUT"; printf 'converted %s q%s' "$MODEL" "$BITS" > "$OUT/dit.safetensors"
-    SHA=$(shasum -a 256 "$OUT/dit.safetensors" | cut -d' ' -f1); N=$(wc -c < "$OUT/dit.safetensors" | tr -d ' ')
-    echo '{"event":"progress","phase":"convert","done":1,"total":2}'
-    printf '{"bits":%s,"formatVersion":1,"groupSize":64,"kind":"seedvr2-dit","model":"%s","files":[{"path":"dit.safetensors","bytes":%s,"sha256":"%s"}]}' "$BITS" "$MODEL" "$N" "$SHA" > "$OUT/qvu-model.json"
-    echo '{"event":"progress","phase":"convert","done":2,"total":2}'
-    echo '{"event":"done"}'
-    """#
-    try ("#!/bin/sh\n" + body + "\n").write(to: u, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: u.path)
-    return u
 }
 
 final class PortablePathsTests: XCTestCase {
@@ -75,7 +74,7 @@ final class PortablePathsTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: BundledResources.url(n, e).path), n)
         }
         let notice = try String(contentsOf: BundledResources.thirdPartyNotices, encoding: .utf8)
-        for s in ["Apache License", "BSD 3-Clause", "numz/SeedVR2_comfyUI", "mlx-community/Real-ESRGAN-general-x4v3", "ByteDance",
+        for s in ["Apache License", "BSD 3-Clause", "exalandru/seedvr2-8bit-mlx", "ByteDance-Seed/SeedVR2-7B", "mlx-community/Real-ESRGAN-general-x4v3", "ByteDance",
                   "AVFoundation", "MLX Swift", "Apache License 2.0 (full text", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"] {
             XCTAssertTrue(notice.contains(s), s)
         }
@@ -104,12 +103,19 @@ final class PortablePathsTests: XCTestCase {
 
 final class CatalogueAndRecommendationTests: XCTestCase {
     func testCatalogueIsPinned() {
-        XCTAssertEqual(ModelCatalogue.seedvr2Source, HFSource(repo: "numz/SeedVR2_comfyUI", revision: "09ced71023636e9bc8cdf9cdecfb2625d1e691e8"))
+        XCTAssertEqual(ModelCatalogue.seedvr2Source(.q8).repo, "exalandru/seedvr2-8bit-mlx")
+        XCTAssertEqual(ModelCatalogue.seedvr2Source(.q6).repo, "exalandru/seedvr2-6bit-mlx")
+        for p in SeedPrecision.allCases { XCTAssertEqual(ModelCatalogue.seedvr2Source(p).revision.count, 40, "pinned to a commit") }
+        XCTAssertEqual(InstallTarget.seedvr2(.b7, .q6).source, ModelCatalogue.seedvr2Source(.q6))
         XCTAssertEqual(ModelCatalogue.honeSource, HFSource(repo: "mlx-community/Real-ESRGAN-general-x4v3", revision: "e9a382fa779f227abf65ad49d4e5b90c1202d683"))
-        XCTAssertEqual(ModelCatalogue.ditFile(.b7sharp).path, "seedvr2_ema_7b_sharp_fp16.safetensors")
-        for m in SeedModel.allCases { XCTAssertEqual(ModelCatalogue.ditFile(m).sha256.count, 64) }
+        XCTAssertEqual(ModelCatalogue.ditFiles(.b7sharp, .q6).map(\.path), ["seedvr2-7b-sharp/dit.safetensors", "seedvr2-7b-sharp/qvu-model.json"])
+        XCTAssertEqual(ModelCatalogue.vaeFiles.map(\.path), ["seedvr2-vae/vae.safetensors", "seedvr2-vae/qvu-model.json"])
+        for m in SeedModel.allCases {
+            for p in SeedPrecision.allCases { for f in ModelCatalogue.ditFiles(m, p) { XCTAssertEqual(f.sha256.count, 64); XCTAssertGreaterThan(f.bytes, 0) } }
+            XCTAssertLessThan(ModelCatalogue.ditBytes(m, .q6), ModelCatalogue.ditBytes(m, .q8))
+        }
+        XCTAssertNotEqual(ModelCatalogue.ditFiles(.b7, .q8)[0].sha256, ModelCatalogue.ditFiles(.b7sharp, .q8)[0].sha256)
         XCTAssertEqual(ModelCatalogue.honeFiles.map(\.path), ["model.safetensors", "model_wdn.safetensors"])
-        XCTAssertLessThan(ModelCatalogue.convertedBytes(.b7, .q6), ModelCatalogue.convertedBytes(.b7, .q8))
         XCTAssertEqual(InstalledModels.folderName(.b7sharp), "seedvr2-7b-sharp")
         XCTAssertEqual(InstallTarget.seedvr2(.b3, .q6).id, "seedvr2-3b-q6")
         XCTAssertEqual(InstallTarget.hone.licence.name, "BSD-3-Clause"); XCTAssertEqual(InstallTarget.seedvr2(.b3, .q8).licence.name, "Apache-2.0")
@@ -136,67 +142,89 @@ final class CatalogueAndRecommendationTests: XCTestCase {
         let models = InstalledModels(root: root)
         let t = InstallTarget.seedvr2(.b3, .q6)
         var c = InstallDiskCheck.evaluate(t, models: models, freeBytes: 100_000_000_000)
-        XCTAssertEqual(c.downloadBytes, ModelCatalogue.ditFile(.b3).bytes + ModelCatalogue.vaeFile.bytes)
-        XCTAssertEqual(c.resultBytes, ModelCatalogue.convertedBytes(.b3, .q6) + ModelCatalogue.vaeFile.bytes)
+        XCTAssertEqual(c.downloadBytes, ModelCatalogue.ditBytes(.b3, .q6) + ModelCatalogue.vaeBytes)
+        XCTAssertEqual(c.resultBytes, c.downloadBytes, "the downloads are moved into place")
+        XCTAssertEqual(c.neededBytes, c.downloadBytes)
         XCTAssertTrue(c.hasEnoughSpace)
         XCTAssertFalse(InstallDiskCheck.evaluate(t, models: models, freeBytes: 1_000_000_000).hasEnoughSpace)
         // a .part on disk counts as downloaded
         let work = models.downloadsDir.appendingPathComponent(t.id)
-        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-        try Data(count: 1000).write(to: HFDownloader.partURL(work.appendingPathComponent(ModelCatalogue.ditFile(.b3).path)))
+        let dit = work.appendingPathComponent(ModelCatalogue.ditFiles(.b3, .q6)[0].path)
+        try FileManager.default.createDirectory(at: dit.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(count: 1000).write(to: HFDownloader.partURL(dit))
         XCTAssertEqual(InstallDiskCheck.evaluate(t, models: models, freeBytes: 0).downloadBytes, c.downloadBytes - 1000)
         // with the VAE installed it is neither downloaded nor counted again
         try makeWeights(models: models, model: .b7, precisions: [.q8])
         c = InstallDiskCheck.evaluate(t, models: models, freeBytes: 0)
-        XCTAssertEqual(c.downloadBytes, ModelCatalogue.ditFile(.b3).bytes - 1000)
-        XCTAssertEqual(c.resultBytes, ModelCatalogue.convertedBytes(.b3, .q6))
-        XCTAssertEqual(t.downloads(models).map(\.path), [ModelCatalogue.ditFile(.b3).path])
+        XCTAssertEqual(c.downloadBytes, ModelCatalogue.ditBytes(.b3, .q6) - 1000)
+        XCTAssertEqual(c.resultBytes, ModelCatalogue.ditBytes(.b3, .q6))
+        XCTAssertEqual(t.downloads(models), ModelCatalogue.ditFiles(.b3, .q6))
     }
 }
 
 final class ModelInstallerTests: XCTestCase {
-    func installer(_ root: URL, fail: Bool = false) throws -> (ModelInstaller, FakeDownloader, Paths) {
-        var paths = Paths.testing(home: root); paths.mlxEngine = try fakeConvertEngine(root.appendingPathComponent("bin"), fail: fail)
+    /// An installer whose downloads are small published folders: 3B at q8 and q6, the VAE, Hone. `lie` publishes a 3B q8
+    /// folder whose manifest says 6-bit.
+    func installer(_ root: URL, lie: Bool = false) throws -> (ModelInstaller, FakeDownloader, Paths) {
+        let paths = Paths.testing(home: root)
         let d = FakeDownloader()
         let inst = ModelInstaller(paths: paths, downloader: d)
-        let dit = try FakeDownloader.file(ModelCatalogue.ditFile(.b3).path, bytes: 3000)
-        let vae = try FakeDownloader.file(ModelCatalogue.vaeFile.path, bytes: 2000)
+        let q8 = try d.published(.b3, .q8, manifestBits: lie ? 6 : nil), q6 = try d.published(.b3, .q6, bytes: 2500)
+        let vae8 = try d.published(nil, .q8, bytes: 2000), vae6 = try d.published(nil, .q6, bytes: 2000)
         let hone = try ModelCatalogue.honeFiles.map { try FakeDownloader.file($0.path, bytes: 500) }
         inst.downloads = { t, m in
-            switch t { case .seedvr2: [dit] + (m.vaeInstalled ? [] : [vae]); case .hone: hone }
+            switch t { case .seedvr2(_, let p): (p == .q8 ? q8 : q6) + (m.vaeInstalled ? [] : (p == .q8 ? vae8 : vae6)); case .hone: hone }
         }
         return (inst, d, paths)
     }
 
-    func testInstallsConvertsVerifiesAndDeletesTheOriginals() async throws {
+    func testInstallsVerifiesAndDeletesTheDownloads() async throws {
         let root = tmp(); defer { try? FileManager.default.removeItem(at: root) }
         let (inst, d, paths) = try installer(root)
         let phases = PhaseLog()
         try await inst.install(.seedvr2(.b3, .q6), freeBytes: 1 << 40) { phases.add($0) }
         let m = paths.models
         XCTAssertTrue(m.ditInstalled(.b3, .q6)); XCTAssertTrue(m.vaeInstalled); XCTAssertEqual(m.precisions(for: .b3), [.q6])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: m.downloadsDir.path), "originals deleted")
-        XCTAssertEqual(phases.distinct, [.checkingDisk, .downloading, .converting, .verifying, .cleaningUp, .completed])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: m.downloadsDir.path), "download folder deleted")
+        XCTAssertEqual(phases.distinct, [.checkingDisk, .downloading, .verifying, .cleaningUp, .completed])
+        XCTAssertEqual(d.repos, ["exalandru/seedvr2-6bit-mlx"])
         XCTAssertEqual(try ModelManifest.load(folder: m.vaeFolder).files.map(\.path), ["vae.safetensors"])
-        XCTAssertEqual(try ModelManifest.load(folder: m.vaeFolder).source?.revision, ModelCatalogue.seedvr2Source.revision)
         XCTAssertEqual(try ModelManifest.load(folder: m.ditFolder(.b3, .q6)).bits, 6)
-        // a second precision reuses the shared VAE: only the DiT is downloaded
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: m.ditFolder(.b3, .q6).path).sorted(), ["dit.safetensors", "qvu-model.json"])
+        // a second precision comes from the other repository and reuses the shared VAE: only the DiT is downloaded
         try await inst.install(.seedvr2(.b3, .q8), freeBytes: 1 << 40)
-        XCTAssertEqual(d.requested.last, [ModelCatalogue.ditFile(.b3).path])
+        XCTAssertEqual(d.requested.last, ["seedvr2-3b/dit.safetensors", "seedvr2-3b/qvu-model.json"])
+        XCTAssertEqual(d.repos.last, "exalandru/seedvr2-8bit-mlx")
         XCTAssertEqual(m.precisions(for: .b3), [.q8, .q6])
         // removing both precisions removes the shared VAE with the last model
         try m.remove(.b3, .q8); XCTAssertTrue(m.vaeInstalled)
         try m.remove(.b3, .q6); XCTAssertFalse(m.vaeInstalled)
     }
 
+    func testRemoveFreesTheFolderAndTheSharedVAEWithTheLastModel() throws {
+        let root = tmp(); defer { try? FileManager.default.removeItem(at: root) }
+        let m = InstalledModels(root: root)
+        try makeWeights(models: m, model: .b3, precisions: [.q8, .q6]); try makeHone(models: m)
+        let dit = InstalledModels.folderBytes(m.ditFolder(.b3, .q8)), vae = InstalledModels.folderBytes(m.vaeFolder)
+        XCTAssertEqual(m.bytesFreed(by: .seedvr2(.b3, .q8)), dit, "another precision stays: the VAE stays")
+        try m.remove(.seedvr2(.b3, .q8))
+        XCTAssertEqual(m.precisions(for: .b3), [.q6]); XCTAssertTrue(m.vaeInstalled)
+        XCTAssertEqual(m.bytesFreed(by: .seedvr2(.b3, .q6)), InstalledModels.folderBytes(m.ditFolder(.b3, .q6)) + vae, "the last one takes the VAE")
+        try m.remove(.seedvr2(.b3, .q6))
+        XCTAssertFalse(m.vaeInstalled); XCTAssertEqual(m.available.count, 0)
+        XCTAssertGreaterThan(m.bytesFreed(by: .hone), 0)
+        try m.remove(.hone); XCTAssertFalse(m.honeInstalled)
+        XCTAssertEqual(m.bytesFreed(by: .hone), 0)
+    }
+
     func testCancelledDownloadKeepsThePartAndTheNextInstallResumes() async throws {
         let root = tmp(); defer { try? FileManager.default.removeItem(at: root) }
         let (inst, d, paths) = try installer(root)
-        d.stopAt = ModelCatalogue.ditFile(.b3).path
+        d.stopAt = "seedvr2-3b/dit.safetensors"
         do { try await inst.install(.seedvr2(.b3, .q8), freeBytes: 1 << 40); XCTFail("expected cancel") } catch {
             XCTAssertEqual(error as? InstallError, .cancelled)
         }
-        let part = HFDownloader.partURL(paths.models.downloadsDir.appendingPathComponent("seedvr2-3b-q8/\(ModelCatalogue.ditFile(.b3).path)"))
+        let part = HFDownloader.partURL(paths.models.downloadsDir.appendingPathComponent("seedvr2-3b-q8/seedvr2-3b/dit.safetensors"))
         XCTAssertEqual((try? Data(contentsOf: part))?.count, 1500, "the .part stays")
         XCTAssertFalse(paths.models.ditInstalled(.b3, .q8))
         try await inst.install(.seedvr2(.b3, .q8), freeBytes: 1 << 40)
@@ -204,15 +232,16 @@ final class ModelInstallerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: part.path))
     }
 
-    func testFailedConversionInstallsNothingAndKeepsTheDownload() async throws {
+    func testAManifestForAnotherPrecisionInstallsNothing() async throws {
         let root = tmp(); defer { try? FileManager.default.removeItem(at: root) }
-        let (inst, _, paths) = try installer(root, fail: true)
-        do { try await inst.install(.seedvr2(.b3, .q6), freeBytes: 1 << 40); XCTFail("expected failure") } catch {
-            XCTAssertTrue(error.localizedDescription.contains("Conversion failed: checkpoint keys differ"), error.localizedDescription)
+        let (inst, _, paths) = try installer(root, lie: true)
+        do { try await inst.install(.seedvr2(.b3, .q8), freeBytes: 1 << 40); XCTFail("expected failure") } catch {
+            guard case .verificationFailed? = error as? InstallError else { return XCTFail("\(error)") }
+            XCTAssertTrue(error.localizedDescription.contains("expected 3b 8-bit"), error.localizedDescription)
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.models.ditFolder(.b3, .q6).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths.models.ditFolder(.b3, .q8).path))
+        XCTAssertFalse(paths.models.vaeInstalled, "the VAE moved in by this install goes too")
         XCTAssertEqual(paths.models.precisions(for: .b3), [])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: paths.models.downloadsDir.appendingPathComponent("seedvr2-3b-q6").path), "kept for a retry")
     }
 
     func testNotEnoughDiskRefusesBeforeDownloading() async throws {
@@ -246,7 +275,7 @@ final class ModelInstallerTests: XCTestCase {
         var p = InstallProgress(target: .seedvr2(.b3, .q6), phase: .downloading)
         p.downloadTotalBytes = 100; p.downloadedBytes = 50
         let a = p.overallFraction
-        p.phase = .converting; p.convertTotal = 10; p.convertDone = 5
+        p.downloadedBytes = 100
         let b = p.overallFraction
         p.phase = .verifying; p.verifyFraction = 0.5
         let c = p.overallFraction

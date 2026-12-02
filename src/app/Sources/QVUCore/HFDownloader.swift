@@ -3,7 +3,7 @@ import Darwin
 import Foundation
 
 // Resumable Hugging Face downloader (adapted from Quantum Image Studio's WeightsDownloader, same author): one file at a time
-// into a flat work folder (`<dir>/<file>.part` while downloading, renamed to `<dir>/<file>` once complete and checked against
+// into a work folder (a file's repository path, folders included, under it) (`<dir>/<file>.part` while downloading, renamed to `<dir>/<file>` once complete and checked against
 // the pinned SHA-256), `Range` resume of a `.part` left by a cancel or a crash, read-only token lookup (`HF_TOKEN`,
 // `$HF_HOME/token`, `~/.cache/huggingface/token`; the pinned repos are public, a token is never required), cancellation.
 
@@ -101,6 +101,7 @@ public final class HFDownloader: FileDownloading, @unchecked Sendable {   // sta
         for (i, f) in files.enumerated() {
             if isCancelled { throw DownloadError.cancelled }
             let final = dir.appendingPathComponent(f.path)
+            try FileManager.default.createDirectory(at: final.deletingLastPathComponent(), withIntermediateDirectories: true)
             if Self.fileSize(final) == f.bytes {
                 onProgress?(DownloadProgress(file: f.path, fileIndex: i, fileCount: files.count, fileBytes: f.bytes, fileTotal: f.bytes, bytesPerSecond: 0))
                 continue

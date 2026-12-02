@@ -4,7 +4,7 @@ import QVUCore
 // Headless driver of the real queue (same QueueController the app uses). Used for end-to-end verification:
 //   qvu-cli run <preset name | key> <input.mov> [--frames N] [--start N] [--precision q8|q6] [--seed N] ...
 //   qvu-cli preview <preset> <input.mov> --frame N [--runs 2]   (the preview lane with its warm MLX server; prints cold/warm times)
-//   qvu-cli install <3b|7b|7b_sharp|hone> [--precision q8|q6]     (download the official weights, convert, verify; the install sheet's work)
+//   qvu-cli install <3b|7b|7b_sharp|hone> [--precision q8|q6]     (download the weights, verify; the install sheet's work)
 //   qvu-cli models                                                (installed models, the recommended precision for this Mac, folders)
 // Presets: <fast|balanced|detail>@<720|1080|2160|3456|4320> (e.g. fast@1080), a full preset name ("1080p FHD · Balanced"), or hone (= fast@2160)
 @MainActor
@@ -187,7 +187,6 @@ final class ProgressPrinter: @unchecked Sendable {     // state behind `lock`
             let pct: Int
             switch p.phase {
             case .downloading: pct = p.downloadTotalBytes > 0 ? Int(100 * Double(p.downloadedBytes) / Double(p.downloadTotalBytes)) : 0
-            case .converting: pct = p.convertTotal > 0 ? 100 * p.convertDone / p.convertTotal : 0
             case .verifying: pct = Int(100 * p.verifyFraction)
             default: return
             }

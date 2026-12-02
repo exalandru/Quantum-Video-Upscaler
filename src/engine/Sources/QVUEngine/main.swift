@@ -97,10 +97,11 @@ if args.first == "--serve" {
 }
 
 if args.first == "convert" {
-    // On-device model conversion (the app's installer): official fp16 DiT -> MLX affine q8 / q6 + qvu-model.json.
+    // Model conversion (tools/publish-seedvr2-weights.sh, which builds the weight repositories the app installs from):
+    // bf16 / fp16 DiT safetensors -> MLX affine q8 / q6 + qvu-model.json.
     func flag(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
     guard let model = flag("--model"), let bits = flag("--bits").flatMap(Int.init), let dit = flag("--dit"), let out = flag("--out") else {
-        events.error("usage: qvu-engine convert --model 3b|7b|7b_sharp --bits 8|6 --dit <fp16 checkpoint> --out <dir> [--source-repo R --source-revision V --source-sha256 S]")
+        events.error("usage: qvu-engine convert --model 3b|7b|7b_sharp --bits 8|6 --dit <bf16|fp16 safetensors> --out <dir> [--source-repo R --source-revision V --source-file F --source-sha256 S]")
         exit(2)
     }
     let started = Date()
@@ -108,7 +109,7 @@ if args.first == "convert" {
     monitor.start()
     do {
         let source = SeedVR2Converter.Source(repo: flag("--source-repo") ?? "", revision: flag("--source-revision") ?? "",
-                                             file: (dit as NSString).lastPathComponent, sha256: flag("--source-sha256"))
+                                             file: flag("--source-file") ?? (dit as NSString).lastPathComponent, sha256: flag("--source-sha256"))
         events.progress("convert", 0, 1)
         let r = try SeedVR2Converter.convertDiT(sourceURL: URL(fileURLWithPath: dit), model: model, bits: bits,
                                                 out: URL(fileURLWithPath: out), source: source) { i, n in

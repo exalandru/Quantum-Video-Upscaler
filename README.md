@@ -31,8 +31,7 @@ It chains two restorers you can tune shot by shot:
 - **Memory**: Hone runs on any Apple Silicon Mac. SeedVR2 needs about 22 GB to render a 480p shot ×2, and more for bigger
   outputs, so 32 GB of memory or more is recommended. QVU shows its estimate for every job and warns before one would not
   fit.
-- **Disk**: 3 to 9 GB per installed SeedVR2 model, plus room for the download while it installs (the install sheet shows
-  the exact numbers). Renders are ProRes: plan for large files.
+- **Disk**: 3 to 9 GB per installed SeedVR2 model (the install sheet shows the exact numbers). Renders are ProRes: plan for large files.
 
 ## Install
 
@@ -53,15 +52,16 @@ recommends the precision that suits your Mac:
 - **q8** stays closest to the original model.
 - **q6** is smaller and lighter, and looked the same as q8 in our comparisons.
 
-**Install** downloads the official weights from Hugging Face, converts them on your Mac, checks the result and deletes
-the download, so only the converted model stays on disk. A cancelled download resumes where it stopped. Hone (5 MB)
-installs by itself the first time you use it.
+**Install** downloads the model at that precision from Hugging Face (ByteDance's official checkpoints, converted to MLX:
+[8-bit](https://huggingface.co/exalandru/seedvr2-8bit-mlx), [6-bit](https://huggingface.co/exalandru/seedvr2-6bit-mlx))
+and checks every file's SHA-256. A cancelled download resumes where it stopped. Hone (5 MB) installs by itself the first
+time you use it.
 
-| Model | Download | On disk (q8 / q6) | Best for |
-|---|---|---|---|
-| SeedVR2 3B | 6.8 GB | 3.7 / 2.8 GB | Faster renders, the *Balanced* presets |
-| SeedVR2 7B | 16.5 GB | 8.8 / 6.8 GB | Natural restoration |
-| SeedVR2 7B sharp | 16.5 GB | 8.8 / 6.8 GB | The most detail, the *Detail* and *Detail Stable* presets |
+| Model | Download and on disk (q8 / q6) | Best for |
+|---|---|---|
+| SeedVR2 3B | 3.7 / 2.8 GB | Faster renders, the *Balanced* presets |
+| SeedVR2 7B | 8.8 / 6.8 GB | Natural restoration |
+| SeedVR2 7B sharp | 8.8 / 6.8 GB | The most detail, the *Detail* and *Detail Stable* presets |
 
 The SeedVR2 models share one 0.5 GB VAE, downloaded once.
 
@@ -78,7 +78,7 @@ To remove QVU completely, delete the app and that Application Support folder.
 
 | Component | Maker | Licence |
 |---|---|---|
-| [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), weights from [numz/SeedVR2_comfyUI](https://huggingface.co/numz/SeedVR2_comfyUI) | ByteDance Seed | Apache-2.0 |
+| [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), official checkpoints converted to MLX: [exalandru/seedvr2-8bit-mlx](https://huggingface.co/exalandru/seedvr2-8bit-mlx), [exalandru/seedvr2-6bit-mlx](https://huggingface.co/exalandru/seedvr2-6bit-mlx) | ByteDance Seed | Apache-2.0 |
 | [Real-ESRGAN general x4v3](https://github.com/xinntao/Real-ESRGAN), weights from [mlx-community](https://huggingface.co/mlx-community/Real-ESRGAN-general-x4v3) | Xintao Wang | BSD-3-Clause |
 
 The full notices ship in the app (`Quantum Video Upscaler.app/Contents/Resources/THIRD-PARTY-NOTICES.md`). QVU itself is Apache-2.0 (see

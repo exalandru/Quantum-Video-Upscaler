@@ -103,7 +103,7 @@ public struct SeedVR2Params: Codable, Equatable, Sendable {
     /// On (default): a new random seed for every run; the seed used is stored in the step record.
     public var seedAuto: Bool = true
     public var batch: BatchChoice = .auto
-    /// DiT weights: q8 (default) or q6 (MLX affine 8 / 6 bit, converted on this Mac when the model is installed).
+    /// DiT weights: q8 (default) or q6 (MLX affine 8 / 6 bit, downloaded when the model is installed).
     public var precision: SeedPrecision = .q8
     /// Temporal stabilisation of the high-pass band, run right after the engine on the stage output (OFF by default since v7).
     public var stabilise: Bool = false

@@ -300,7 +300,7 @@ struct StageCard: View {
         row("Precision") {
             VStack(alignment: .leading, spacing: 4) {
                 SegmentedPill(options: SeedPrecision.allCases, label: { $0.label }, selection: bind(\.seedvr2.precision), height: 30, fontSize: 12)
-                    .help("DiT weights, MLX affine quantisation converted on this Mac: q8 (\(SystemInfo.formatBytes(ModelCatalogue.convertedBytes(s.model, .q8)))) or q6 (\(SystemInfo.formatBytes(ModelCatalogue.convertedBytes(s.model, .q6))), less memory in the DiT phase).")
+                    .help("DiT weights, MLX affine quantisation: q8 (\(SystemInfo.formatBytes(ModelCatalogue.ditBytes(s.model, .q8)))) or q6 (\(SystemInfo.formatBytes(ModelCatalogue.ditBytes(s.model, .q6))), less memory in the DiT phase).")
                 if let problem = app.queue.runtimeProblem(of: stage) {
                     Hint(text: problem, color: Theme.warn)
                     if app.queue.paths.mlxEngineAvailable {

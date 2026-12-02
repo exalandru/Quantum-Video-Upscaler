@@ -12,7 +12,9 @@ public enum InstallTarget: Equatable, Hashable, Sendable {
         switch self { case .seedvr2(let m, let p): "SeedVR2 \(m.label) \(p.label)"; case .hone: "Hone 1.0 (Real-ESRGAN)" }
     }
     public var licence: Licence { self == .hone ? ModelCatalogue.honeLicence : ModelCatalogue.seedvr2Licence }
-    public var source: HFSource { self == .hone ? ModelCatalogue.honeSource : ModelCatalogue.seedvr2Source }
+    public var source: HFSource {
+        switch self { case .seedvr2(_, let p): ModelCatalogue.seedvr2Source(p); case .hone: ModelCatalogue.honeSource }
+    }
 
     public func isInstalled(_ models: InstalledModels) -> Bool {
         switch self {
@@ -24,14 +26,14 @@ public enum InstallTarget: Equatable, Hashable, Sendable {
     /// Files to download for this install on this disk (the VAE only when it is not installed yet).
     public func downloads(_ models: InstalledModels) -> [HFFile] {
         switch self {
-        case .seedvr2(let m, _): [ModelCatalogue.ditFile(m)] + (models.vaeInstalled ? [] : [ModelCatalogue.vaeFile])
+        case .seedvr2(let m, let p): ModelCatalogue.ditFiles(m, p) + (models.vaeInstalled ? [] : ModelCatalogue.vaeFiles)
         case .hone: ModelCatalogue.honeFiles
         }
     }
     /// Bytes left in the models folder once installed.
     public func resultBytes(_ models: InstalledModels) -> Int64 {
         switch self {
-        case .seedvr2(let m, let p): ModelCatalogue.convertedBytes(m, p) + (models.vaeInstalled ? 0 : ModelCatalogue.vaeFile.bytes)
+        case .seedvr2(let m, let p): ModelCatalogue.ditBytes(m, p) + (models.vaeInstalled ? 0 : ModelCatalogue.vaeBytes)
         case .hone: ModelCatalogue.honeFiles.reduce(0) { $0 + $1.bytes }
         }
     }
@@ -75,7 +77,7 @@ public struct InstallRecommendation: Equatable, Sendable {
             let dit = ModelCatalogue.ditPhasePeakGB(model, p)
             let job = memory.model("mlx-\(p.rawValue)").estimate(outputPixels: referencePixels, batch: referenceBatch)
             return Option(precision: p, ditPeakGB: dit, jobPeakGB: job, fits: dit + headroomGB <= ramGB + 1e-9, recommended: false,
-                          diskBytes: ModelCatalogue.convertedBytes(model, p))
+                          diskBytes: ModelCatalogue.ditBytes(model, p))
         }
         let best = opts.first(where: \.fits)?.precision ?? .q6
         for i in opts.indices { opts[i].recommended = opts[i].precision == best }
@@ -95,10 +97,10 @@ public struct InstallDiskCheck: Equatable, Sendable {
     public var freeBytes: Int64
     /// Still to download (a resumed `.part` counts as downloaded).
     public var downloadBytes: Int64
-    /// What stays in the models folder.
+    /// What stays in the models folder (the downloaded files, moved in place).
     public var resultBytes: Int64
-    /// Download + result: the originals are deleted only after the converted files are verified.
-    public var neededBytes: Int64 { downloadBytes + resultBytes }
+    /// The downloads are moved into the models folder on the same volume: nothing is copied.
+    public var neededBytes: Int64 { downloadBytes }
     public var hasEnoughSpace: Bool { freeBytes >= neededBytes }
     public var shortfallBytes: Int64 { max(0, neededBytes - freeBytes) }
 
@@ -126,7 +128,7 @@ public struct InstallDiskCheck: Equatable, Sendable {
 // MARK: - Progress, errors
 
 public enum InstallPhase: String, Equatable, Sendable {
-    case checkingDisk, downloading, converting, verifying, cleaningUp, completed, cancelled, failed
+    case checkingDisk, downloading, verifying, cleaningUp, completed, cancelled, failed
 }
 
 public struct InstallProgress: Equatable, Sendable {
@@ -136,23 +138,17 @@ public struct InstallProgress: Equatable, Sendable {
     public var downloadTotalBytes: Int64 = 0
     public var currentFile: String = ""
     public var bytesPerSecond: Double = 0
-    public var convertDone: Int = 0
-    public var convertTotal: Int = 0
     public var verifyFraction: Double = 0
 
     public init(target: InstallTarget, phase: InstallPhase) { self.target = target; self.phase = phase }
 
-    /// 0...1 for one bar: download 60 %, convert 25 %, verify 15 % (Hone: download 85 %, verify 15 %).
+    /// 0...1 for one bar: download 85 %, verify 15 %.
     public var overallFraction: Double {
-        let converts = target != .hone
         let dl = downloadTotalBytes > 0 ? min(1, Double(downloadedBytes) / Double(downloadTotalBytes)) : 1
-        let cv = convertTotal > 0 ? min(1, Double(convertDone) / Double(convertTotal)) : 0
-        let (wd, wc) = converts ? (0.60, 0.25) : (0.85, 0.0)
         switch phase {
         case .checkingDisk: return 0
-        case .downloading: return wd * dl
-        case .converting: return wd + wc * cv
-        case .verifying: return wd + wc + 0.15 * verifyFraction
+        case .downloading: return 0.85 * dl
+        case .verifying: return 0.85 + 0.15 * verifyFraction
         case .cleaningUp, .completed: return 1
         case .cancelled, .failed: return 0
         }
@@ -162,9 +158,7 @@ public struct InstallProgress: Equatable, Sendable {
 public enum InstallError: Error, LocalizedError, Equatable {
     case alreadyInstalling(String)
     case insufficientDiskSpace(needed: Int64, free: Int64, volume: String)
-    case conversionFailed(String)
     case verificationFailed(String)
-    case noEngine
     case cancelled
 
     public var errorDescription: String? {
@@ -172,9 +166,7 @@ public enum InstallError: Error, LocalizedError, Equatable {
         case .alreadyInstalling(let t): return "\(t) is being installed; one install runs at a time"
         case .insufficientDiskSpace(let n, let f, let v):
             return String(format: "Not enough space on %@: %.1f GB needed, %.1f GB free", v, Double(n) / 1e9, Double(f) / 1e9)
-        case .conversionFailed(let m): return "Conversion failed: \(m)"
         case .verificationFailed(let m): return "Verification failed: \(m)"
-        case .noEngine: return "MLX engine (qvu-engine) not found: it converts the weights"
         case .cancelled: return "Installation cancelled (the download resumes next time)"
         }
     }
@@ -182,35 +174,32 @@ public enum InstallError: Error, LocalizedError, Equatable {
 
 // MARK: - Installer
 
-/// On-device model installation (the design of Quantum Image Studio's ModelInstaller):
-/// disk check -> download the pinned official files to `<models>/.downloads/<id>/` (resumable `.part`, SHA-256 checked) ->
-/// SeedVR2: `qvu-engine convert` (fp16 DiT -> MLX affine q8/q6, group 64) into `<models>/seedvr2-<model>/<q>/`; the VAE is
-/// moved unchanged into `<models>/seedvr2-vae/`; Hone: the two files are moved unchanged into `<models>/hone/` ->
-/// verify every file against its `qvu-model.json` (SHA-256) -> delete the downloaded originals.
-/// One install at a time. Cancel stops the download (the `.part` stays for the resume) or the conversion (its partial output is removed).
+/// Model installation (the design of Quantum Image Studio's ModelInstaller): disk check -> download the pinned files to
+/// `<models>/.downloads/<id>/` (resumable `.part`, SHA-256 checked) -> move them into place: SeedVR2 `seedvr2-<model>/` of the
+/// precision's repository into `<models>/seedvr2-<model>/<q>/` and `seedvr2-vae/` into `<models>/seedvr2-vae/` (each with its
+/// published `qvu-model.json`); Hone: the two files into `<models>/hone/` with a manifest written here -> verify every file
+/// against its manifest (SHA-256) -> delete the download folder. One install at a time. Cancel stops the download (the
+/// `.part` stays for the resume).
 public final class ModelInstaller: @unchecked Sendable {      // mutable state behind `lock`
     public let models: InstalledModels
-    public let engine: URL
     public let downloader: FileDownloading
     private let verifier: WeightVerifier
     private let lock = NSLock()
     private var activeTarget: InstallTarget?
     private var cancelRequested = false
-    private var convertProcess: Process?
     /// The files of an install (the pinned catalogue); tests substitute small files.
     var downloads: (InstallTarget, InstalledModels) -> [HFFile] = { $0.downloads($1) }
 
     public init(paths: Paths, downloader: FileDownloading = HFDownloader(), verifier: WeightVerifier? = nil) {
-        models = paths.models; engine = paths.mlxEngine; self.downloader = downloader
+        models = paths.models; self.downloader = downloader
         self.verifier = verifier ?? WeightVerifier(cacheFile: paths.weightsVerifiedFile)
     }
 
     public var current: InstallTarget? { lock.withLock { activeTarget } }
 
     public func cancel() {
-        let p: Process? = lock.withLock { cancelRequested = true; return convertProcess }
+        lock.withLock { cancelRequested = true }
         downloader.cancel()
-        if let p, p.isRunning { p.terminate() }
     }
 
     private var isCancelled: Bool { lock.withLock { cancelRequested } }
@@ -226,7 +215,7 @@ public final class ModelInstaller: @unchecked Sendable {      // mutable state b
             if let a = activeTarget { throw InstallError.alreadyInstalling(a.title) }
             activeTarget = target; cancelRequested = false
         }
-        defer { lock.withLock { activeTarget = nil; cancelRequested = false; convertProcess = nil } }
+        defer { lock.withLock { activeTarget = nil; cancelRequested = false } }
         var prog = InstallProgress(target: target, phase: .checkingDisk)
         func report(_ p: InstallPhase) { prog.phase = p; onProgress?(prog) }
         report(.checkingDisk)
@@ -237,10 +226,11 @@ public final class ModelInstaller: @unchecked Sendable {      // mutable state b
             report(.failed)
             throw InstallError.insufficientDiskSpace(needed: check.neededBytes, free: check.freeBytes, volume: check.volumeName)
         }
-        if case .seedvr2 = target, !FileManager.default.isExecutableFile(atPath: engine.path) { report(.failed); throw InstallError.noEngine }
 
         let work = models.downloadsDir.appendingPathComponent(target.id)
         let files = downloads(target, models)
+        // Destination of each downloaded folder (SeedVR2) or the Hone folder.
+        var placed: [URL] = []
         do {
             // 1. download
             prog.downloadTotalBytes = files.reduce(0) { $0 + $1.bytes }
@@ -256,47 +246,42 @@ public final class ModelInstaller: @unchecked Sendable {      // mutable state b
             prog.downloadedBytes = prog.downloadTotalBytes
             if isCancelled { throw InstallError.cancelled }
 
-            // 2. place / convert
+            // 2. move into place
+            report(.verifying)
             let fm = FileManager.default
+            func place(_ from: URL, _ dest: URL) throws {
+                try? fm.removeItem(at: dest)
+                try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.moveItem(at: from, to: dest)
+                placed.append(dest)
+            }
             switch target {
             case .hone:
                 let dest = models.honeFolder
                 try? fm.removeItem(at: dest)
                 try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+                placed.append(dest)
                 for f in files { try fm.moveItem(at: work.appendingPathComponent(f.path), to: dest.appendingPathComponent(f.path)) }
                 try manifest(kind: "hone", files: files, source: target.source).write(folder: dest)
             case .seedvr2(let m, let p):
-                if let vae = files.first(where: { $0.path == ModelCatalogue.vaeFile.path }) {
-                    let dest = models.vaeFolder
-                    try? fm.removeItem(at: dest)
-                    try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-                    try fm.moveItem(at: work.appendingPathComponent(vae.path), to: models.vae)
-                    var man = manifest(kind: "seedvr2-vae", files: [vae], source: target.source)
-                    man.files[0].path = InstalledModels.vaeName
-                    try man.write(folder: dest)
+                let vaeName = models.vaeFolder.lastPathComponent
+                if fm.fileExists(atPath: work.appendingPathComponent(vaeName).path) { try place(work.appendingPathComponent(vaeName), models.vaeFolder) }
+                try place(work.appendingPathComponent(InstalledModels.folderName(m)), models.ditFolder(m, p))
+                // the published manifests must describe what was asked for
+                let dit = try ModelManifest.load(folder: models.ditFolder(m, p))
+                guard dit.kind == "seedvr2-dit", dit.bits == p.bits, dit.model == m.rawValue, dit.groupSize == 64 else {
+                    throw InstallError.verificationFailed("the manifest says \(dit.model ?? "?") \(dit.bits.map { "\($0)-bit" } ?? "?"), expected \(m.rawValue) \(p.bits)-bit")
                 }
-                prog.convertDone = 0; prog.convertTotal = 1
-                report(.converting)
-                let convBase = prog
-                let dit = files.first { $0.path == ModelCatalogue.ditFile(m).path } ?? ModelCatalogue.ditFile(m)
-                try await convert(model: m, precision: p, source: work.appendingPathComponent(dit.path), sourceSHA: dit.sha256) { done, total in
-                    var q = convBase; q.convertDone = done; q.convertTotal = total; onProgress?(q)
+                guard try ModelManifest.load(folder: models.vaeFolder).kind == "seedvr2-vae" else {
+                    throw InstallError.verificationFailed("\(models.vaeFolder.path) does not hold the SeedVR2 VAE")
                 }
-                prog.convertDone = 1; prog.convertTotal = 1
             }
             if isCancelled { throw InstallError.cancelled }
 
-            // 3. verify every installed file against its manifest (SHA-256), before the originals go
-            report(.verifying)
-            var folders: [URL] = []
-            switch target {
-            case .hone: folders = [models.honeFolder]
-            case .seedvr2(let m, let p):
-                folders = [models.ditFolder(m, p), models.vaeFolder]
-                let man = try ModelManifest.load(folder: models.ditFolder(m, p))
-                guard man.kind == "seedvr2-dit", man.bits == p.bits, man.model == m.rawValue, man.groupSize == 64 else {
-                    throw InstallError.verificationFailed("the converted manifest says \(man.model ?? "?") \(man.bits.map { "\($0)-bit" } ?? "?"), expected \(m.rawValue) \(p.bits)-bit")
-                }
+            // 3. verify every installed file against its manifest (SHA-256)
+            let folders: [URL] = switch target {
+            case .hone: [models.honeFolder]
+            case .seedvr2(let m, let p): [models.ditFolder(m, p), models.vaeFolder]
             }
             for (i, f) in folders.enumerated() {
                 do {
@@ -305,20 +290,16 @@ public final class ModelInstaller: @unchecked Sendable {      // mutable state b
             }
             prog.verifyFraction = 1
 
-            // 4. delete the downloaded originals
+            // 4. delete the download folder
             report(.cleaningUp)
             try? fm.removeItem(at: work)
             if (try? fm.contentsOfDirectory(atPath: models.downloadsDir.path))?.isEmpty == true { try? fm.removeItem(at: models.downloadsDir) }
             report(.completed)
         } catch {
             let cancelled = isCancelled || (error as? DownloadError) == .cancelled || (error as? InstallError) == .cancelled
-            // A conversion that did not finish and verify never counts as installed; the downloads stay for a resume.
-            if case .seedvr2(let m, let p) = target, prog.phase == .converting || prog.phase == .verifying {
-                let out = models.ditFolder(m, p)
-                try? FileManager.default.removeItem(at: URL(fileURLWithPath: out.path + ".partial"))
-                try? FileManager.default.removeItem(at: out)
-            }
-            if target == .hone, prog.phase == .verifying { try? FileManager.default.removeItem(at: models.honeFolder) }
+            // Files that were moved into place but did not verify never count as installed (the download is complete: a retry
+            // downloads them again).
+            for u in placed { try? FileManager.default.removeItem(at: u) }
             report(cancelled ? .cancelled : .failed)
             if cancelled { throw InstallError.cancelled }
             throw error
@@ -330,62 +311,5 @@ public final class ModelInstaller: @unchecked Sendable {      // mutable state b
                       source: .init(repo: source.repo, revision: source.revision, file: nil, sha256: nil),
                       files: files.map { .init(path: $0.path, bytes: $0.bytes, sha256: $0.sha256) },
                       totalBytes: files.reduce(0) { $0 + $1.bytes }, licence: kind == "hone" ? "BSD-3-Clause" : "Apache-2.0")
-    }
-
-    /// `qvu-engine convert`: JSON-line events on stdout (progress phase "convert", then done | error).
-    func convert(model: SeedModel, precision: SeedPrecision, source: URL, sourceSHA: String, progress: @escaping @Sendable (Int, Int) -> Void) async throws {
-        let p = Process()
-        p.executableURL = engine
-        p.arguments = ["convert", "--model", model.rawValue, "--bits", String(precision.bits), "--dit", source.path,
-                       "--out", models.ditFolder(model, precision).path, "--source-repo", ModelCatalogue.seedvr2Source.repo,
-                       "--source-revision", ModelCatalogue.seedvr2Source.revision, "--source-sha256", sourceSHA]
-        var env = ProcessInfo.processInfo.environment
-        env["MLX_CONV_WINOGRAD"] = "0"
-        p.environment = env
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out; p.standardError = err
-        let lines = LineCollector()
-        out.fileHandleForReading.readabilityHandler = { h in
-            for line in lines.feed(h.availableData) {
-                guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
-                if o["event"] as? String == "progress", let d = (o["done"] as? NSNumber)?.intValue, let t = (o["total"] as? NSNumber)?.intValue { progress(d, t) }
-                if o["event"] as? String == "error" { lines.setError(o["message"] as? String ?? "engine error") }
-            }
-        }
-        err.fileHandleForReading.readabilityHandler = { h in _ = h.availableData }
-        let status: Int32 = try await withCheckedThrowingContinuation { c in
-            p.terminationHandler = { c.resume(returning: $0.terminationStatus) }
-            do {
-                try lock.withLock {
-                    if cancelRequested { throw InstallError.cancelled }
-                    try p.run()
-                    convertProcess = p
-                }
-            } catch { p.terminationHandler = nil; c.resume(throwing: error) }
-        }
-        out.fileHandleForReading.readabilityHandler = nil; err.fileHandleForReading.readabilityHandler = nil
-        lock.withLock { convertProcess = nil }
-        if isCancelled { throw InstallError.cancelled }
-        guard status == 0 else { throw InstallError.conversionFailed(lines.error ?? "qvu-engine convert exited with code \(status)") }
-    }
-}
-
-/// Splits a byte stream into lines (stdout of the engine arrives in arbitrary chunks).
-final class LineCollector: @unchecked Sendable {     // state behind `lock`
-    private let lock = NSLock()
-    private var buffer = Data()
-    private var lastError: String?
-    var error: String? { lock.withLock { lastError } }
-    func setError(_ s: String) { lock.withLock { lastError = s } }
-    func feed(_ d: Data) -> [String] {
-        lock.withLock {
-            buffer.append(d)
-            var out: [String] = []
-            while let i = buffer.firstIndex(of: 0x0A) {
-                out.append(String(decoding: buffer[buffer.startIndex ..< i], as: UTF8.self))
-                buffer.removeSubrange(buffer.startIndex ... i)
-            }
-            return out
-        }
     }
 }
