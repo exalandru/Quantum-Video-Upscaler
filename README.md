@@ -14,7 +14,8 @@ It chains two restorers you can tune shot by shot:
 ## What you can do
 
 - **Open a clip and pick a preset** by output resolution (720p, 1080p, 4K, 6K, 8K) and quality: *Fast* (Hone only),
-  *Balanced* (SeedVR2 3B) or *Detail* (SeedVR2 7B sharp). Every setting stays editable.
+  *Balanced* (SeedVR2 3B), *Detail* (SeedVR2 7B sharp) or *Detail Stable* (*Detail* with temporal stabilisation against
+  fine-detail shimmer). Every setting stays editable.
 - **Compare before you commit**: split view, side by side or A/B between the source, a single preview frame, or any
   finished render of the same shot.
 - **Render only the part you need** by setting In and Out points on the filmstrip.
@@ -35,9 +36,9 @@ It chains two restorers you can tune shot by shot:
 
 ## Install
 
-1. Download `Quantum-Video-Upscaler-1.0.0.dmg`, open it and drag **QVU** onto **Applications**.
+1. Download `Quantum-Video-Upscaler-1.0.0.dmg`, open it and drag **Quantum Video Upscaler** onto **Applications**.
 2. QVU is not notarized yet. The first time, right-click the app and choose **Open**, or clear the quarantine flag once
-   with `xattr -dr com.apple.quarantine /Applications/QVU.app`.
+   with `xattr -dr com.apple.quarantine "/Applications/Quantum Video Upscaler.app"`.
 3. Launch QVU and open a video: drag it onto the window or use **File > Open…** (⌘O).
 
 Everything QVU needs is inside the app; there is nothing else to install.
@@ -60,7 +61,7 @@ installs by itself the first time you use it.
 |---|---|---|---|
 | SeedVR2 3B | 6.8 GB | 3.7 / 2.8 GB | Faster renders, the *Balanced* presets |
 | SeedVR2 7B | 16.5 GB | 8.8 / 6.8 GB | Natural restoration |
-| SeedVR2 7B sharp | 16.5 GB | 8.8 / 6.8 GB | The most detail, the *Detail* presets |
+| SeedVR2 7B sharp | 16.5 GB | 8.8 / 6.8 GB | The most detail, the *Detail* and *Detail Stable* presets |
 
 The SeedVR2 models share one 0.5 GB VAE, downloaded once.
 
@@ -80,7 +81,7 @@ To remove QVU completely, delete the app and that Application Support folder.
 | [SeedVR2](https://github.com/ByteDance-Seed/SeedVR), weights from [numz/SeedVR2_comfyUI](https://huggingface.co/numz/SeedVR2_comfyUI) | ByteDance Seed | Apache-2.0 |
 | [Real-ESRGAN general x4v3](https://github.com/xinntao/Real-ESRGAN), weights from [mlx-community](https://huggingface.co/mlx-community/Real-ESRGAN-general-x4v3) | Xintao Wang | BSD-3-Clause |
 
-The full notices ship in the app (`QVU.app/Contents/Resources/THIRD-PARTY-NOTICES.md`). QVU itself is Apache-2.0 (see
+The full notices ship in the app (`Quantum Video Upscaler.app/Contents/Resources/THIRD-PARTY-NOTICES.md`). QVU itself is Apache-2.0 (see
 [LICENSE](LICENSE)).
 
 ## Building from source
@@ -88,7 +89,7 @@ The full notices ship in the app (`QVU.app/Contents/Resources/THIRD-PARTY-NOTICE
 You need Xcode with its Metal Toolchain component (`xcodebuild -downloadComponent MetalToolchain`), nothing else.
 
 ```sh
-make app       # dist/QVU.app
+make app       # dist/Quantum Video Upscaler.app
 make install   # copy it to /Applications
 make dmg       # dist/Quantum-Video-Upscaler-<version>.dmg
 make test      # engine and app test suites
@@ -98,4 +99,4 @@ make help      # every target
 All media I/O uses the AVFoundation, VideoToolbox, CoreVideo and ImageIO frameworks of macOS, so there is no third-party
 media tool to build or bundle. Sources macOS cannot open (MKV, AVI, MXF, TS, DNxHD, ...) are refused with a message that
 names the file: convert them to ProRes, H.264 or HEVC first. The app lives in `src/app` and the MLX engine that runs every stage in `src/engine`. The app also ships a command line,
-`QVU.app/Contents/MacOS/qvu-cli`, with the same queue and model installer (`qvu-cli help`).
+`Quantum Video Upscaler.app/Contents/MacOS/qvu-cli`, with the same queue and model installer (`qvu-cli help`).

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Finder "Open With" / `open -a QVU.app clip.mov` / dock drops arrive here as one batch (a WindowGroup's onOpenURL
+/// Finder "Open With" / `open -a "Quantum Video Upscaler" clip.mov` / dock drops arrive here as one batch (a WindowGroup's onOpenURL
 /// would be called per file and open a window for each).
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The warm MLX preview engine must not outlive the app.

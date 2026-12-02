@@ -1,15 +1,16 @@
 #!/bin/bash
 #
-# Package dist/QVU.app into dist/Quantum-Video-Upscaler-<version>.dmg (drag-to-install layout).
+# Package dist/Quantum Video Upscaler.app into dist/Quantum-Video-Upscaler-<version>.dmg (drag-to-install layout).
 #
 # Three stages, because Finder's window settings (icon positions, window frame) live in a .DS_Store that only Finder writes,
 # only on a mounted writable volume: create UDRW -> mount under /Volumes -> let Finder arrange it -> detach -> convert to UDZO.
-# The version comes from the built bundle's Info.plist, so a stale dist/QVU.app cannot ship under a new number.
+# The version comes from the built bundle's Info.plist, so a stale app bundle cannot ship under a new number.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST="$ROOT/dist"
-APP="$DIST/QVU.app"
+APPNAME="Quantum Video Upscaler.app"
+APP="$DIST/$APPNAME"
 ICON="$ROOT/assets/icons/icon.icns"
 
 [ -d "$APP" ] || { echo "$APP is missing. Run 'make app' first."; exit 1; }
@@ -27,8 +28,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> packaging QVU $VERSION"
-cp -R "$APP" "$STAGE/QVU.app"
+echo "==> packaging $APPNAME $VERSION"
+cp -R "$APP" "$STAGE/$APPNAME"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
 hdiutil create -volname "$VOLUME" -srcfolder "$STAGE" -format UDRW -fs HFS+ -quiet "$RW"
@@ -42,7 +43,7 @@ hdiutil attach "$RW" -nobrowse -noautoopen -quiet
 MOUNTPOINT="/Volumes/$VOLUME"
 [ -d "$MOUNTPOINT" ] || { echo "the image did not mount at $MOUNTPOINT"; exit 1; }
 
-# QVU.app on the left, Applications on the right, so the install drag runs left to right. A host without Apple Events
+# The app on the left, Applications on the right, so the install drag runs left to right. A host without Apple Events
 # permission still gets an installable (undressed) image.
 osascript <<APPLESCRIPT >/dev/null 2>&1 || echo "warning: Finder would not arrange the window; the image is plain but valid"
 tell application "Finder"
@@ -57,7 +58,7 @@ tell application "Finder"
     set arrangement of options to not arranged
     set icon size of options to 112
     set text size of options to 13
-    set position of item "QVU.app" of container window to {150, 150}
+    set position of item "$APPNAME" of container window to {150, 150}
     set position of item "Applications" of container window to {410, 150}
     close
     open

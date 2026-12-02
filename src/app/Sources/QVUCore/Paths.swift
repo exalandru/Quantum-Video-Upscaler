@@ -82,7 +82,7 @@ public struct Paths: Sendable {
     public func jobDir(_ id: String) -> URL { jobsDir.appendingPathComponent(id) }
 }
 
-/// Files shipped inside the app: the SeedVR2 text embeddings and the third-party notice. In `QVU.app` they sit in
+/// Files shipped inside the app: the SeedVR2 text embeddings and the third-party notice. In the app bundle they sit in
 /// Contents/Resources (the Makefile copies them); in a SwiftPM build (tests, `swift run`) they come from QVUCore's resource bundle.
 public enum BundledResources {
     public static func url(_ name: String, _ ext: String) -> URL {

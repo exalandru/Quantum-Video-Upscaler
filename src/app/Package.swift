@@ -10,7 +10,7 @@ let package = Package(
     name: "QVU",
     platforms: [.macOS(.v14)],
     targets: [
-        // Resources: the SeedVR2 text embeddings (bf16 safetensors, 1.2 MB, Apache-2.0) and the third-party notice. QVU.app carries
+        // Resources: the SeedVR2 text embeddings (bf16 safetensors, 1.2 MB, Apache-2.0) and the third-party notice. The app bundle carries
         // them in Contents/Resources (Makefile); SwiftPM builds (tests, swift run) read them from the resource bundle.
         .target(name: "QVUCore", path: "Sources/QVUCore", resources: [.copy("Resources")]),
         .executableTarget(name: "QVU", dependencies: ["QVUCore"], path: "Sources/QVU"),

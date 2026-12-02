@@ -103,8 +103,20 @@ final class V7Tests: XCTestCase {
     func testStabilisationDefaultsOffNewAndPresets() {
         XCTAssertFalse(SeedVR2Params().stabilise); XCTAssertFalse(HoneParams().stabilise)
         for e in PresetPlanner.catalog(for: Size(854, 480)) {
-            for st in e.preset.stages { XCTAssertFalse(st.seedvr2.stabilise, e.preset.name); XCTAssertFalse(st.hone.stabilise, e.preset.name) }
+            for st in e.preset.stages {
+                // only Detail Stable turns on SeedVR2's stabiliser; no preset turns on Hone's
+                XCTAssertEqual(st.seedvr2.stabilise, st.kind == .seedvr2 && e.tier == .detailStable, e.preset.name)
+                XCTAssertFalse(st.hone.stabilise, e.preset.name)
+            }
         }
+        // Detail Stable = Detail + the stabiliser at its defaults, nothing else
+        let t4k = PresetTarget.all[2], src = Size(854, 480)
+        var detail = PresetPlanner.stages(tier: .detail, target: t4k, source: src)
+        detail[0].seedvr2.stabilise = true
+        let stable = PresetPlanner.stages(tier: .detailStable, target: t4k, source: src)
+        XCTAssertEqual(stable.map(\.seedvr2), detail.map(\.seedvr2)); XCTAssertEqual(stable.map(\.hone), detail.map(\.hone))
+        XCTAssertEqual(OutputNaming.chain(stable), "7Bs-x4_stab_H4K")
+        XCTAssertEqual(PresetTier.detailStable.token, "detail-stable")
         let t = DocTab.fresh(path: "/x.mov", info: ShotInfo(width: 854, height: 480, fps: "24/1", frames: 10, duration: 1))
         XCTAssertFalse(t.pipeline.contains { $0.seedvr2.stabilise || $0.hone.stabilise })
         // existing stored values stay: "stabilise": true is still true; a missing key = never set = the new default (off)

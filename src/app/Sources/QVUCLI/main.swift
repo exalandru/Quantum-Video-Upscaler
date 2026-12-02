@@ -13,7 +13,7 @@ func runCLI() async -> Int32 {
     if args.first == "install" { return await runInstall(Array(args.dropFirst())) }
     if args.first == "models" { return runModels() }
     guard args.count >= 3, args[0] == "run" || args[0] == "preview" else {
-        print("usage: qvu-cli install <3b|7b|7b_sharp|hone> [--precision q8|q6] | qvu-cli models\n       qvu-cli run|preview <fast@1080|balanced@2160|detail@2160|hone|preset name> <input> [--frames N] [--start N] [--rec709] [--out-folder DIR] [--hone-scale 1x|2x|4x|WxH] [--out-size last|WxH] [--colour rec709|flat|log] [--precision q8|q6] [--seed N] [--softness X] [--model 3b|7b|7b_sharp] [--seedvr2-output x1..x6] [--batch auto|whole|N] [--stabilise on|off] [--stab-strength 0..1] [--stab-radius 1..6] [--stab-band fine|medium] [--hone-stabilise on|off] [--file-name TEMPLATE] [--frame N --runs N]")
+        print("usage: qvu-cli install <3b|7b|7b_sharp|hone> [--precision q8|q6] | qvu-cli models\n       qvu-cli run|preview <fast@1080|balanced@2160|detail@2160|detail-stable@2160|hone|preset name> <input> [--frames N] [--start N] [--rec709] [--out-folder DIR] [--hone-scale 1x|2x|4x|WxH] [--out-size last|WxH] [--colour rec709|flat|log] [--precision q8|q6] [--seed N] [--softness X] [--model 3b|7b|7b_sharp] [--seedvr2-output x1..x6] [--batch auto|whole|N] [--stabilise on|off] [--stab-strength 0..1] [--stab-radius 1..6] [--stab-band fine|medium] [--hone-stabilise on|off] [--file-name TEMPLATE] [--frame N --runs N]")
         return 2
     }
     let isPreview = args[0] == "preview"
@@ -27,7 +27,7 @@ func runCLI() async -> Int32 {
     func entry(_ key: String) -> PresetEntry? {
         let k = key == "hone" ? "fast@2160" : key
         let parts = k.split(separator: "@")
-        if parts.count == 2, let tier = PresetTier.allCases.first(where: { $0.rawValue.lowercased() == parts[0].lowercased() }), let n = Int(parts[1]) {
+        if parts.count == 2, let tier = PresetTier.allCases.first(where: { $0.token == parts[0].lowercased() }), let n = Int(parts[1]) {
             return catalog.first { $0.tier == tier && ($0.target.shortSide == n || (n == 6144 && $0.target.shortSide == 3456)) }
         }
         return catalog.first { $0.preset.name == key }

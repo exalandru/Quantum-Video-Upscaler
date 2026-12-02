@@ -216,9 +216,9 @@ final class PresetTests: XCTestCase {
 
     func testBuiltInPresetsAreOutputResolutionTiers() {
         let p = Presets.builtIn(for: Size(854, 480))
-        XCTAssertEqual(p.count, 15)
+        XCTAssertEqual(p.count, 20)
         XCTAssertFalse(p.contains { $0.name.lowercased().contains("seedance") })
-        XCTAssertEqual(p.map(\.name).prefix(3), ["720p HD · Fast", "720p HD · Balanced", "720p HD · Detail"])
+        XCTAssertEqual(p.map(\.name).prefix(4), ["720p HD · Fast", "720p HD · Balanced", "720p HD · Detail", "720p HD · Detail Stable"])
         let b = p.first { $0.name == "2160p 4K UHD · Balanced" }!, d = p.first { $0.name == "2160p 4K UHD · Detail" }!, f = p.first { $0.name == "2160p 4K UHD · Fast" }!
         XCTAssertEqual(b.stages[0].seedvr2, SeedVR2Params(model: .b3, output: .x4, precision: .q8))
         XCTAssertEqual(d.stages[0].seedvr2, SeedVR2Params(model: .b7sharp, output: .x4, precision: .q8))

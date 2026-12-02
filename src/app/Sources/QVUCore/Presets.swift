@@ -35,14 +35,17 @@ public struct PresetTarget: Equatable, Hashable, Sendable {
 }
 
 public enum PresetTier: String, CaseIterable, Codable, Sendable {
-    case fast = "Fast", balanced = "Balanced", detail = "Detail"
+    case fast = "Fast", balanced = "Balanced", detail = "Detail", detailStable = "Detail Stable"
     public var label: String { rawValue }
+    /// The CLI spelling (`qvu-cli run detail-stable@2160 …`).
+    public var token: String { rawValue.lowercased().replacingOccurrences(of: " ", with: "-") }
     /// One line for the menu / tooltip.
     public var blurb: String {
         switch self {
         case .fast: "Hone 1.0 only"
         case .balanced: "SeedVR2 3B + Hone 1.0"
         case .detail: "SeedVR2 7B sharp + Hone 1.0"
+        case .detailStable: "SeedVR2 7B sharp + stabilise + Hone 1.0"
         }
     }
 }
@@ -95,6 +98,8 @@ public enum PresetPlanner {
         case .fast: return [finish]
         case .balanced: return [.seedvr2(.init(model: .b3, output: out, precision: .q8)), finish]
         case .detail: return [.seedvr2(.init(model: .b7sharp, output: out, precision: .q8)), finish]
+        // Detail with SeedVR2's temporal stabiliser on (default strength / radius / band) against fine-detail boiling.
+        case .detailStable: return [.seedvr2(.init(model: .b7sharp, output: out, precision: .q8, stabilise: true)), finish]
         }
     }
 

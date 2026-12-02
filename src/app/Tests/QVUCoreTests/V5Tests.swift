@@ -27,9 +27,9 @@ final class PresetFactorTableTests: XCTestCase {
         XCTAssertEqual(disabled(Size(3840, 2160)), [720, 1080])
         XCTAssertEqual(disabled(Size(5120, 2880)), [720, 1080, 2160])
         XCTAssertEqual(disabled(Size(1080, 1920)), [720], "portrait: by short side")
-        // all three tiers of a target share the verdict, with a reason that names both sizes
+        // all the tiers of a target share the verdict, with a reason that names both sizes
         let e = PresetPlanner.catalog(for: Size(1920, 1080)).filter { $0.target.shortSide == 720 }
-        XCTAssertEqual(e.count, 3); XCTAssertTrue(e.allSatisfy { !$0.isEnabled })
+        XCTAssertEqual(e.count, PresetTier.allCases.count); XCTAssertTrue(e.allSatisfy { !$0.isEnabled })
         XCTAssertEqual(e[0].disabledReason, "Output 1280×720 is smaller than the 1920×1080 input")
     }
 
@@ -148,7 +148,7 @@ final class StabiliseSettingsTests: XCTestCase {
         let old = Data(#"{"model":"7b_sharp","output":"x4","softness":0,"colour":"lab","seed":42}"#.utf8)
         let d = try JSONDecoder().decode(SeedVR2Params.self, from: old)
         XCTAssertFalse(d.stabilise); XCTAssertEqual(d.stabiliseRadius, 4)
-        for e in PresetPlanner.catalog(for: Size(854, 480)) { for s in e.preset.stages where s.kind == .seedvr2 { XCTAssertFalse(s.seedvr2.stabilises) } }
+        for e in PresetPlanner.catalog(for: Size(854, 480)) { for s in e.preset.stages where s.kind == .seedvr2 { XCTAssertEqual(s.seedvr2.stabilises, e.tier == .detailStable) } }
     }
     func testRoundTripAndClamping() throws {
         var p = SeedVR2Params(); p.stabilise = false; p.stabiliseStrength = 0.4; p.stabiliseRadius = 1
